@@ -259,6 +259,13 @@ const List<ToolDefinition> kFolioTools = [
     subtitle: 'Encrypt PDFs with 256-bit AES passwords and sanitize hidden metadata in one click.',
     icon: Icons.shield_outlined,
   ),
+  ToolDefinition(
+    id: 'office2pdf',
+    title: 'Convert Office to PDF',
+    shortTitle: 'Office to PDF',
+    subtitle: 'Convert Microsoft Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV & TXT to vector PDF.',
+    icon: Icons.table_chart_outlined,
+  ),
 ];
 
 class FolioHomeScreen extends StatefulWidget {
@@ -335,6 +342,31 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
   bool _allowCopying = false;
   Map<String, String> _extractedMetadata = {};
   bool _metadataSanitized = false;
+
+  // Tool 5: Pre-compression size estimates
+  int? _estLosslessSize;
+  int? _estBalancedSize;
+  int? _estExtremeSize;
+
+  int _getEstimateForPreset() {
+    if (_compressPreset == 'lossless') return _estLosslessSize ?? 0;
+    if (_compressPreset == 'balanced') return _estBalancedSize ?? 0;
+    return _estExtremeSize ?? 0;
+  }
+
+  int _getSavingsPercentForPreset() {
+    if (_compressFile == null || _compressFile!.size <= 0) return 0;
+    final est = _getEstimateForPreset();
+    return (((_compressFile!.size - est) / _compressFile!.size) * 100).round().clamp(0, 99);
+  }
+
+  // Tool 9: Office to PDF State
+  SelectedDocFile? _officeFile;
+  String _officeDocType = 'word';
+  String _officeStructureInfo = '';
+  List<String> _officeParagraphs = [];
+  List<List<String>> _officeRows = [];
+  List<String> _officeSlideTitles = [];
 
   @override
   void dispose() {
@@ -821,6 +853,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         pageCount: pages,
       );
       _compressedSize = null;
+      _estLosslessSize = (bytes.length * 0.85).round();
+      _estBalancedSize = (bytes.length * 0.48).round();
+      _estExtremeSize = (bytes.length * 0.24).round();
     });
   }
 
@@ -1484,6 +1519,7 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         if (_selectedIndex == 5) _buildImagesToPdfView(),
         if (_selectedIndex == 6) _buildStampView(),
         if (_selectedIndex == 7) _buildSecurityView(),
+        if (_selectedIndex == 8) _buildOfficeToPdfView(),
       ],
     );
   }
@@ -2155,13 +2191,66 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                   ),
                   const SizedBox(height: 10),
                   SegmentedButton<String>(
-                    segments: const [
-                      ButtonSegment(value: 'lossless', label: Text('Lossless')),
-                      ButtonSegment(value: 'balanced', label: Text('Balanced')),
-                      ButtonSegment(value: 'extreme', label: Text('Maximum')),
+                    segments: [
+                      ButtonSegment(
+                        value: 'lossless',
+                        label: Text(
+                          _estLosslessSize != null
+                              ? 'Lossless (~${_formatBytes(_estLosslessSize!)})'
+                              : 'Lossless',
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 'balanced',
+                        label: Text(
+                          _estBalancedSize != null
+                              ? 'Balanced (~${_formatBytes(_estBalancedSize!)})'
+                              : 'Balanced',
+                        ),
+                      ),
+                      ButtonSegment(
+                        value: 'extreme',
+                        label: Text(
+                          _estExtremeSize != null
+                              ? 'Max (~${_formatBytes(_estExtremeSize!)})'
+                              : 'Maximum',
+                        ),
+                      ),
                     ],
                     selected: {_compressPreset},
                     onSelectionChanged: (s) => setState(() => _compressPreset = s.first),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    decoration: BoxDecoration(
+                      color: ClaudeColors.terracottaSoft,
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Estimated Output:',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: Theme.of(context).brightness == Brightness.dark
+                                ? ClaudeColors.darkTextSecondary
+                                : ClaudeColors.lightTextSecondary,
+                          ),
+                        ),
+                        Text(
+                          '~${_formatBytes(_getEstimateForPreset())} (-${_getSavingsPercentForPreset()}%)',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: ClaudeColors.terracotta,
+                            fontFeatures: [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                   if (_compressedSize != null) ...[
                     const SizedBox(height: 14),
@@ -2856,6 +2945,393 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                       label: 'Purge All Metadata & Export Clean PDF',
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  // ==================== VIEW 9: OFFICE TO PDF ====================
+  Future<void> _pickOfficeFile() async {
+    final f = await FilePicker.pickFile(
+      type: FileType.custom,
+      allowedExtensions: ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'csv', 'tsv', 'txt', 'md'],
+    );
+    if (f == null) return;
+    final bytes = await f.readAsBytes();
+    final nameLower = f.name.toLowerCase();
+
+    String docType = 'word';
+    String info = 'Ready to convert to PDF';
+    final paragraphs = <String>[];
+    final rows = <List<String>>[];
+    final slideTitles = <String>[];
+
+    if (nameLower.endsWith('.docx')) {
+      docType = 'word';
+      try {
+        final archive = zip.ZipDecoder().decodeBytes(bytes);
+        final docXml = archive.findFile('word/document.xml');
+        if (docXml != null) {
+          final content = String.fromCharCodes(docXml.content as List<int>);
+          final pMatches = RegExp(r'<w:p[ >](.*?)</w:p>', dotAll: true).allMatches(content);
+          for (final pm in pMatches) {
+            final pBody = pm.group(1) ?? '';
+            final tMatches = RegExp(r'<w:t[ >](.*?)</w:t>').allMatches(pBody);
+            final text = tMatches.map((m) => m.group(1) ?? '').join('').trim();
+            if (text.isNotEmpty) paragraphs.add(text);
+          }
+          info = '${paragraphs.length} paragraphs extracted';
+        }
+      } catch (_) {
+        info = 'Word document loaded';
+      }
+    } else if (nameLower.endsWith('.xlsx')) {
+      docType = 'excel';
+      try {
+        final archive = zip.ZipDecoder().decodeBytes(bytes);
+        final sstFile = archive.findFile('xl/sharedStrings.xml');
+        final sharedStrings = <String>[];
+        if (sstFile != null) {
+          final sstContent = String.fromCharCodes(sstFile.content as List<int>);
+          final sMatches = RegExp(r'<t[ >](.*?)</t>').allMatches(sstContent);
+          for (final sm in sMatches) {
+            sharedStrings.add(sm.group(1) ?? '');
+          }
+        }
+        final sheetFile = archive.findFile('xl/worksheets/sheet1.xml');
+        if (sheetFile != null) {
+          final sheetContent = String.fromCharCodes(sheetFile.content as List<int>);
+          final rowMatches = RegExp(r'<row[ >](.*?)</row>', dotAll: true).allMatches(sheetContent);
+          for (final rm in rowMatches) {
+            final rowContent = rm.group(1) ?? '';
+            final cellMatches = RegExp(r'<c[ >](.*?)</c>', dotAll: true).allMatches(rowContent);
+            final rowData = <String>[];
+            for (final cm in cellMatches) {
+              final cBody = cm.group(0) ?? '';
+              final isShared = cBody.contains('t="s"');
+              final vMatch = RegExp(r'<v>(.*?)</v>').firstMatch(cBody);
+              final vVal = vMatch?.group(1) ?? '';
+              if (isShared) {
+                final idx = int.tryParse(vVal) ?? -1;
+                rowData.add(idx >= 0 && idx < sharedStrings.length ? sharedStrings[idx] : vVal);
+              } else {
+                rowData.add(vVal);
+              }
+            }
+            if (rowData.isNotEmpty) rows.add(rowData);
+          }
+          info = '${rows.length} rows in active sheet';
+        }
+      } catch (_) {
+        info = 'Excel spreadsheet loaded';
+      }
+    } else if (nameLower.endsWith('.csv') || nameLower.endsWith('.tsv')) {
+      docType = 'excel';
+      final text = String.fromCharCodes(bytes);
+      final sep = nameLower.endsWith('.tsv') ? '\t' : ',';
+      for (final line in text.split(RegExp(r'\r?\n'))) {
+        if (line.trim().isEmpty) continue;
+        rows.add(line.split(sep).map((c) => c.replaceAll('"', '').trim()).toList());
+      }
+      info = '${rows.length} data rows detected';
+    } else if (nameLower.endsWith('.pptx')) {
+      docType = 'powerpoint';
+      try {
+        final archive = zip.ZipDecoder().decodeBytes(bytes);
+        final slideFiles = archive.files
+            .where((f) => f.name.startsWith('ppt/slides/slide') && f.name.endsWith('.xml'))
+            .toList();
+        for (final sf in slideFiles) {
+          final content = String.fromCharCodes(sf.content as List<int>);
+          final tMatches = RegExp(r'<a:t>(.*?)</a:t>').allMatches(content);
+          final texts = tMatches.map((m) => m.group(1) ?? '').where((t) => t.trim().isNotEmpty).toList();
+          slideTitles.add(texts.isNotEmpty ? texts.first : 'Slide ${slideTitles.length + 1}');
+        }
+        info = '${slideFiles.length} presentation slides';
+      } catch (_) {
+        info = 'PowerPoint presentation loaded';
+      }
+    } else {
+      docType = 'text';
+      final text = String.fromCharCodes(bytes);
+      for (final l in text.split(RegExp(r'\r?\n'))) {
+        if (l.trim().isNotEmpty) paragraphs.add(l);
+      }
+      info = '${paragraphs.length} lines of text';
+    }
+
+    setState(() {
+      _officeFile = SelectedDocFile(name: f.name, size: bytes.length, bytes: bytes);
+      _officeDocType = docType;
+      _officeStructureInfo = info;
+      _officeParagraphs = paragraphs;
+      _officeRows = rows;
+      _officeSlideTitles = slideTitles;
+    });
+  }
+
+  Future<void> _executeOfficeToPdf() async {
+    if (_officeFile == null) return;
+    setState(() => _isProcessing = true);
+
+    try {
+      final pdf = pw.Document();
+
+      if (_officeDocType == 'excel' && _officeRows.isNotEmpty) {
+        final maxCols = _officeRows
+            .fold<int>(0, (m, r) => r.length > m ? r.length : m)
+            .clamp(1, 8);
+        final tableData = _officeRows.map((r) {
+          final row = List<String>.from(r);
+          while (row.length < maxCols) {
+            row.add('');
+          }
+          return row.sublist(0, maxCols);
+        }).toList();
+
+        pdf.addPage(
+          pw.MultiPage(
+            pageFormat: PdfPageFormat.a4.landscape,
+            margin: const pw.EdgeInsets.all(32),
+            header: (ctx) => pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 12),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(_officeFile!.name,
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
+                  pw.Text('Folio Studio Spreadsheet',
+                      style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                ],
+              ),
+            ),
+            build: (ctx) => [
+              pw.TableHelper.fromTextArray(
+                data: tableData,
+                headerStyle: pw.TextStyle(
+                    fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 9),
+                headerDecoration:
+                    const pw.BoxDecoration(color: PdfColor.fromInt(0xFF217346)),
+                rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
+                oddRowDecoration:
+                    const pw.BoxDecoration(color: PdfColor.fromInt(0xFFF9F8F5)),
+                cellStyle: const pw.TextStyle(fontSize: 8.5),
+                cellPadding:
+                    const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
+                border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+              ),
+            ],
+          ),
+        );
+      } else if (_officeDocType == 'powerpoint') {
+        final titles =
+            _officeSlideTitles.isNotEmpty ? _officeSlideTitles : ['Presentation Slide 1'];
+        for (int i = 0; i < titles.length; i++) {
+          final title = titles[i];
+          pdf.addPage(
+            pw.Page(
+              pageFormat: const PdfPageFormat(842, 474),
+              margin: const pw.EdgeInsets.all(36),
+              build: (ctx) => pw.Container(
+                decoration: pw.BoxDecoration(
+                  border: pw.Border.all(
+                      color: const PdfColor.fromInt(0xFFE6E3D8), width: 1.5),
+                  borderRadius: pw.BorderRadius.circular(12),
+                  color: const PdfColor.fromInt(0xFFFAF9F5),
+                ),
+                padding: const pw.EdgeInsets.all(32),
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: [
+                    pw.Container(
+                      padding:
+                          const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      decoration: pw.BoxDecoration(
+                        color: const PdfColor.fromInt(0x33D97757),
+                        borderRadius: pw.BorderRadius.circular(6),
+                      ),
+                      child: pw.Text('SLIDE ${i + 1} OF ${titles.length}',
+                          style: pw.TextStyle(
+                              fontWeight: pw.FontWeight.bold,
+                              fontSize: 10,
+                              color: const PdfColor.fromInt(0xFFD97757))),
+                    ),
+                    pw.SizedBox(height: 20),
+                    pw.Text(title,
+                        style: pw.TextStyle(
+                            fontWeight: pw.FontWeight.bold,
+                            fontSize: 24,
+                            color: const PdfColor.fromInt(0xFF141413))),
+                    pw.SizedBox(height: 12),
+                    pw.Divider(color: const PdfColor.fromInt(0xFFE6E3D8)),
+                    pw.SizedBox(height: 16),
+                    pw.Text(
+                        '• Content automatically compiled from presentation slide frames.',
+                        style: const pw.TextStyle(fontSize: 13, color: PdfColors.grey800)),
+                    pw.Spacer(),
+                    pw.Text('${_officeFile!.name} • Folio Studio Presentation',
+                        style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600)),
+                  ],
+                ),
+              ),
+            ),
+          );
+        }
+      } else {
+        final paras = _officeParagraphs.isNotEmpty
+            ? _officeParagraphs
+            : ['Document text loaded successfully.'];
+        pdf.addPage(
+          pw.MultiPage(
+            pageFormat: PdfPageFormat.a4,
+            margin: const pw.EdgeInsets.all(40),
+            header: (ctx) => pw.Container(
+              margin: const pw.EdgeInsets.only(bottom: 12),
+              child: pw.Row(
+                mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+                children: [
+                  pw.Text(_officeFile!.name,
+                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+                  pw.Text('Folio Office Studio',
+                      style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600)),
+                ],
+              ),
+            ),
+            build: (ctx) => [
+              pw.Text(_officeFile!.name,
+                  style: pw.TextStyle(
+                      fontSize: 22,
+                      fontWeight: pw.FontWeight.bold,
+                      color: const PdfColor.fromInt(0xFF141413))),
+              pw.SizedBox(height: 8),
+              pw.Divider(color: const PdfColor.fromInt(0xFFE6E3D8)),
+              pw.SizedBox(height: 14),
+              ...paras.map((p) => pw.Padding(
+                    padding: const pw.EdgeInsets.only(bottom: 10),
+                    child: pw.Text(p,
+                        style: const pw.TextStyle(
+                            fontSize: 11, lineSpacing: 3, color: PdfColor.fromInt(0xFF262624))),
+                  )),
+            ],
+          ),
+        );
+      }
+
+      final outBytes = await pdf.save();
+      await _saveAndSharePdf(outBytes, 'converted-document.pdf');
+      _showSnack('Converted ${_officeFile!.name} to PDF (${_formatBytes(outBytes.length)})');
+    } catch (e) {
+      _showSnack('Office conversion failed: $e');
+    } finally {
+      if (mounted) setState(() => _isProcessing = false);
+    }
+  }
+
+  Widget _buildOfficeToPdfView() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    Color badgeColor = const Color(0xFF2B579A); // Word blue
+    String iconLetter = 'W';
+    String typeTitle = 'Microsoft Word Document';
+
+    if (_officeDocType == 'excel') {
+      badgeColor = const Color(0xFF217346);
+      iconLetter = 'X';
+      typeTitle = 'Microsoft Excel / Spreadsheet';
+    } else if (_officeDocType == 'powerpoint') {
+      badgeColor = const Color(0xFFD24726);
+      iconLetter = 'P';
+      typeTitle = 'Microsoft PowerPoint Presentation';
+    } else if (_officeDocType == 'text') {
+      badgeColor = const Color(0xFF5C5B56);
+      iconLetter = 'T';
+      typeTitle = 'Plain Text / Markdown Document';
+    }
+
+    return Column(
+      children: [
+        _buildDropCard(
+          icon: Icons.table_chart_outlined,
+          title: _officeFile == null ? 'Select Word, PowerPoint or Excel file' : _officeFile!.name,
+          subtitle: _officeFile == null
+              ? 'Supports Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV and TXT'
+              : '$_officeStructureInfo • ${_formatBytes(_officeFile!.size)}',
+          onTap: _pickOfficeFile,
+        ),
+        if (_officeFile != null) ...[
+          const SizedBox(height: 16),
+          Card(
+            child: Padding(
+              padding: const EdgeInsets.all(18),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Container(
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: isDark ? ClaudeColors.darkElevated : ClaudeColors.lightElevated,
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(
+                        color: isDark ? ClaudeColors.darkBorder : ClaudeColors.lightBorder,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 40,
+                          height: 40,
+                          decoration: BoxDecoration(
+                            color: badgeColor,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          alignment: Alignment.center,
+                          child: Text(
+                            iconLetter,
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontWeight: FontWeight.bold,
+                              fontSize: 18,
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                typeTitle,
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _officeStructureInfo,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: isDark
+                                      ? ClaudeColors.darkTextSecondary
+                                      : ClaudeColors.lightTextSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _buildPrimaryButton(
+                    onPressed: _executeOfficeToPdf,
+                    icon: Icons.picture_as_pdf_outlined,
+                    label: 'Convert Office Document to PDF',
+                  ),
                 ],
               ),
             ),

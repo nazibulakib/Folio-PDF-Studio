@@ -379,7 +379,9 @@ body {
   font-size: var(--text-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
-  line-height: 1.2;
+  line-height: 1.0;
+  white-space: nowrap !important;
+  flex-shrink: 0;
 }
 
 .topbar-divider {
@@ -961,6 +963,11 @@ body {
   padding: 2px 7px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.0;
 }
 
 /* =========================================================================
@@ -1010,6 +1017,9 @@ body {
   color: var(--success-text);
   font-weight: 600;
   font-size: var(--text-2xs);
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  line-height: 1.0;
 }
 
 .checkbox-group {
@@ -1302,6 +1312,11 @@ body {
   padding: 2px 8px;
   border-radius: var(--radius-pill);
   border: 1px solid var(--border-subtle);
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.0;
 }
 
 /* =========================================================================
@@ -1344,7 +1359,8 @@ body {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
+  flex-wrap: nowrap;
 }
 
 .preset-title {
@@ -1355,6 +1371,7 @@ body {
   color: var(--text-primary);
   letter-spacing: -0.015em;
   line-height: 1.25;
+  white-space: nowrap;
 }
 
 .preset-tag {
@@ -1362,11 +1379,16 @@ body {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.04em;
-  padding: 3px 8px;
+  padding: 4px 10px;
   border-radius: var(--radius-pill);
   background-color: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   color: var(--text-secondary);
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.0;
 }
 
 .preset-card.active .preset-tag {
@@ -1375,10 +1397,36 @@ body {
   border-color: var(--accent-primary);
 }
 
+.preset-estimate {
+  font-family: var(--font-mono);
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  color: var(--accent-primary);
+  background-color: var(--accent-soft);
+  padding: 3px 8px;
+  border-radius: var(--radius-xs);
+  border: 1px solid var(--accent-border);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 10px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  letter-spacing: -0.01em;
+}
+
+.preset-card.active .preset-estimate {
+  background-color: rgba(217, 119, 87, 0.18);
+  color: var(--accent-primary);
+  border-color: var(--accent-primary);
+}
+
 .preset-card p {
   font-size: var(--text-xs);
   color: var(--text-secondary);
   line-height: 1.45;
+  margin-top: 6px;
 }
 
 /* Compress Progress Track */
@@ -1475,6 +1523,11 @@ body {
   font-weight: 700;
   letter-spacing: 0.02em;
   box-shadow: 0 2px 8px var(--accent-shadow);
+  white-space: nowrap !important;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.0;
 }
 
 /* =========================================================================
@@ -1735,6 +1788,87 @@ body {
 
 .toast-close-btn:hover {
   color: var(--bg-primary);
+}
+
+/* =========================================================================
+ * OFFICE TO PDF CONVERTER VIEW
+ * ========================================================================= */
+.dropzone-formats {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-top: 14px;
+}
+
+.format-pill {
+  font-size: var(--text-2xs);
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  padding: 3px 8px;
+  border-radius: var(--radius-pill);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  color: var(--text-secondary);
+  white-space: nowrap !important;
+  flex-shrink: 0;
+}
+
+.office-summary-card {
+  padding: 16px;
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  margin-bottom: 22px;
+}
+
+.office-type-badge {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.type-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 18px;
+  color: #FFFFFF;
+  background-color: #2B579A; /* Default Word blue */
+  flex-shrink: 0;
+  box-shadow: var(--shadow-sm);
+}
+
+.type-icon.excel {
+  background-color: #217346;
+}
+
+.type-icon.powerpoint {
+  background-color: #D24726;
+}
+
+.type-icon.text {
+  background-color: #5C5B56;
+}
+
+.office-type-badge strong {
+  display: block;
+  font-size: var(--text-base);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-bottom: 2px;
+}
+
+.office-type-badge p {
+  font-size: var(--text-xs);
+  color: var(--text-secondary);
+  margin: 0;
 }
 
 /* =========================================================================

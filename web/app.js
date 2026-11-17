@@ -72,10 +72,19 @@ const state = {
     subtab: 'protect', // 'protect' | 'sanitize'
     metadata: {},
   },
+  office2pdf: {
+    file: null,
+    name: '',
+    size: 0,
+    ext: '',
+    type: '', // 'word' | 'excel' | 'powerpoint' | 'text'
+    elementsCount: 0,
+    parsedData: null,
+  },
   deferredPwaPrompt: null,
 };
 
-// Tool Header Metadata (8 Production Tools)
+// Tool Header Metadata (9 Production Tools)
 const TOOL_META = {
   merge: {
     badge: 'Document Merger',
@@ -132,6 +141,13 @@ const TOOL_META = {
     title: 'Protect & Metadata Security',
     description:
       'Secure documents with client-side password protection or completely strip sensitive author, application, and revision metadata.',
+  },
+  office2pdf: {
+    badge: 'Office to PDF Studio',
+    hint: 'Convert Word (.docx), PowerPoint (.pptx), Excel (.xlsx) & CSV to PDF on-device',
+    title: 'Convert Office Documents to PDF',
+    description:
+      'Transform Microsoft Word, PowerPoint presentations, Excel spreadsheets, CSV data, and text files into clean, elegant PDF documents with 100% on-device privacy.',
   },
 };
 
@@ -1027,6 +1043,25 @@ async function loadCompressFile(files) {
     document.getElementById('compress-result-banner').classList.add('hidden');
     document.getElementById('compress-doc-name').textContent = file.name;
     document.getElementById('compress-original-size').textContent = `Original: ${formatBytes(file.size)} • ${pageCount} pages`;
+
+    // Dynamic pre-compression size estimates
+    const origSize = file.size;
+    const estLossless = Math.max(1024, Math.round(origSize * 0.84));
+    const pctLossless = Math.max(5, Math.round(((origSize - estLossless) / origSize) * 100));
+    const elLossless = document.getElementById('estimate-lossless');
+    if (elLossless) elLossless.textContent = `Est. ~${formatBytes(estLossless)} (-${pctLossless}%)`;
+
+    const pageTargetBalanced = pageCount * 220 * 1024;
+    const estBalanced = Math.min(Math.round(origSize * 0.48), Math.max(1024, pageTargetBalanced));
+    const pctBalanced = Math.max(10, Math.round(((origSize - estBalanced) / origSize) * 100));
+    const elBalanced = document.getElementById('estimate-balanced');
+    if (elBalanced) elBalanced.textContent = `Est. ~${formatBytes(estBalanced)} (-${pctBalanced}%)`;
+
+    const pageTargetExtreme = pageCount * 95 * 1024;
+    const estExtreme = Math.min(Math.round(origSize * 0.24), Math.max(1024, pageTargetExtreme));
+    const pctExtreme = Math.max(25, Math.round(((origSize - estExtreme) / origSize) * 100));
+    const elExtreme = document.getElementById('estimate-extreme');
+    if (elExtreme) elExtreme.textContent = `Est. ~${formatBytes(estExtreme)} (-${pctExtreme}%)`;
   } catch (err) {
     console.error('Compress load error:', err);
     showToast('Could not read PDF file.', true);
@@ -1691,6 +1726,555 @@ async function executeSanitize() {
 }
 
 /* =========================================================================
+ * TOOL 9: OFFICE TO PDF CONVERTER (Word, Excel, PowerPoint, Text)
+ * ========================================================================= */
+async function loadOfficeFile(files) {
+  const allowed = ['.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls', '.csv', '.tsv', '.txt', '.md'];
+  const file = files.find((f) => {
+    const name = f.name.toLowerCase();
+    return allowed.some((ext) => name.endsWith(ext));
+  });
+
+  if (!file) {
+    showToast('Please select a valid Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV or Text file.', true);
+    return;
+  }
+
+  try {
+    const ext = file.name.slice(file.name.lastIndexOf('.')).toLowerCase();
+    const arrayBuffer = await file.arrayBuffer();
+
+    state.office2pdf.file = file;
+    state.office2pdf.name = file.name.replace(/\.[^/.]+$/, '');
+    state.office2pdf.size = file.size;
+    state.office2pdf.ext = ext;
+    state.office2pdf.arrayBuffer = arrayBuffer;
+
+    let docType = 'word';
+    let typeLabel = 'Microsoft Word Document';
+    let iconLetter = 'W';
+    let iconClass = '';
+    let structureInfo = 'Ready to convert to PDF';
+    let parsedData = null;
+
+    if (ext === '.docx' || ext === '.doc') {
+      docType = 'word';
+      typeLabel = 'Microsoft Word Document';
+      iconLetter = 'W';
+      iconClass = '';
+      try {
+        if (window.JSZip && ext === '.docx') {
+          const zip = await window.JSZip.loadAsync(arrayBuffer);
+          const docXmlFile = zip.file('word/document.xml');
+          if (docXmlFile) {
+            const xmlStr = await docXmlFile.async('string');
+            const parser = new DOMParser();
+            const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
+            const pNodes = Array.from(xmlDoc.querySelectorAll('w\\:p, p'));
+            const paragraphs = pNodes.map((p) => {
+              const texts = Array.from(p.querySelectorAll('w\\:t, t')).map((t) => t.textContent).join('');
+              const isHeading = p.querySelector('w\\:pStyle[w\\:val*="Heading"], pStyle[val*="Heading"]') !== null;
+              return { text: texts.trim(), isHeading };
+            }).filter((p) => p.text.length > 0);
+
+            const tblNodes = Array.from(xmlDoc.querySelectorAll('w\\:tbl, tbl'));
+            const tables = tblNodes.map((tbl) => {
+              const rows = Array.from(tbl.querySelectorAll('w\\:tr, tr')).map((tr) => {
+                return Array.from(tr.querySelectorAll('w\\:tc, tc')).map((tc) => {
+                  return Array.from(tc.querySelectorAll('w\\:t, t')).map((t) => t.textContent).join(' ').trim();
+                });
+              });
+              return rows;
+            });
+
+            structureInfo = `${paragraphs.length} paragraphs, ${tables.length} tables extracted`;
+            parsedData = { type: 'word', paragraphs, tables };
+          }
+        }
+      } catch (e) {
+        structureInfo = 'Standard Word document';
+      }
+    } else if (ext === '.xlsx' || ext === '.xls' || ext === '.csv' || ext === '.tsv') {
+      docType = 'excel';
+      typeLabel = ext.includes('csv') ? 'CSV Data Spreadsheet' : 'Microsoft Excel Workbook';
+      iconLetter = 'X';
+      iconClass = 'excel';
+
+      if (ext === '.csv' || ext === '.tsv') {
+        const text = new TextDecoder().decode(arrayBuffer);
+        const sep = ext === '.tsv' ? '\t' : ',';
+        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const rows = lines.map((l) => l.split(sep).map((c) => c.replace(/^["']|["']$/g, '').trim()));
+        structureInfo = `${rows.length} rows, ${rows[0] ? rows[0].length : 0} columns detected`;
+        parsedData = { type: 'excel', rows };
+      } else if (window.JSZip && ext === '.xlsx') {
+        try {
+          const zip = await window.JSZip.loadAsync(arrayBuffer);
+          let sharedStrings = [];
+          const sstFile = zip.file('xl/sharedStrings.xml');
+          if (sstFile) {
+            const sstXml = await sstFile.async('string');
+            const parser = new DOMParser();
+            const xml = parser.parseFromString(sstXml, 'application/xml');
+            sharedStrings = Array.from(xml.querySelectorAll('si')).map((si) => {
+              return Array.from(si.querySelectorAll('t')).map((t) => t.textContent).join('');
+            });
+          }
+
+          const sheetFile = zip.file('xl/worksheets/sheet1.xml');
+          if (sheetFile) {
+            const sheetXml = await sheetFile.async('string');
+            const parser = new DOMParser();
+            const xml = parser.parseFromString(sheetXml, 'application/xml');
+            const rowNodes = Array.from(xml.querySelectorAll('row'));
+            const rows = rowNodes.map((row) => {
+              const cells = Array.from(row.querySelectorAll('c'));
+              return cells.map((c) => {
+                const type = c.getAttribute('t');
+                const v = c.querySelector('v')?.textContent || '';
+                if (type === 's' && sharedStrings[parseInt(v, 10)]) {
+                  return sharedStrings[parseInt(v, 10)];
+                }
+                return v;
+              });
+            });
+            structureInfo = `${rows.length} rows in active sheet`;
+            parsedData = { type: 'excel', rows };
+          }
+        } catch (_) {
+          structureInfo = 'Excel Workbook ready to convert';
+        }
+      }
+    } else if (ext === '.pptx' || ext === '.ppt') {
+      docType = 'powerpoint';
+      typeLabel = 'Microsoft PowerPoint Presentation';
+      iconLetter = 'P';
+      iconClass = 'powerpoint';
+
+      if (window.JSZip && ext === '.pptx') {
+        try {
+          const zip = await window.JSZip.loadAsync(arrayBuffer);
+          const slideFiles = Object.keys(zip.files).filter((k) => k.match(/^ppt\/slides\/slide\d+\.xml$/));
+          slideFiles.sort((a, b) => {
+            const numA = parseInt(a.match(/\d+/)[0], 10);
+            const numB = parseInt(b.match(/\d+/)[0], 10);
+            return numA - numB;
+          });
+
+          const slides = [];
+          for (const sFile of slideFiles) {
+            const xmlText = await zip.files[sFile].async('string');
+            const parser = new DOMParser();
+            const xml = parser.parseFromString(xmlText, 'application/xml');
+            const texts = Array.from(xml.querySelectorAll('a\\:t, t')).map((t) => t.textContent.trim()).filter((t) => t.length > 0);
+            slides.push({
+              title: texts[0] || `Slide ${slides.length + 1}`,
+              body: texts.slice(1),
+            });
+          }
+          structureInfo = `${slides.length} presentation slides extracted`;
+          parsedData = { type: 'powerpoint', slides };
+        } catch (_) {
+          structureInfo = 'PowerPoint presentation slides';
+        }
+      }
+    } else {
+      docType = 'text';
+      typeLabel = 'Plain Text / Markdown Document';
+      iconLetter = 'T';
+      iconClass = 'text';
+      const text = new TextDecoder().decode(arrayBuffer);
+      const lines = text.split(/\r?\n/);
+      structureInfo = `${lines.length} lines of text`;
+      parsedData = { type: 'text', lines };
+    }
+
+    state.office2pdf.type = docType;
+    state.office2pdf.parsedData = parsedData;
+
+    // Update UI
+    document.getElementById('office-dropzone').classList.add('hidden');
+    document.getElementById('office-workspace').classList.remove('hidden');
+    document.getElementById('office-doc-name').textContent = file.name;
+    document.getElementById('office-doc-meta').textContent = `${typeLabel} • ${formatBytes(file.size)}`;
+
+    const iconEl = document.getElementById('office-type-icon');
+    iconEl.textContent = iconLetter;
+    iconEl.className = `type-icon ${iconClass}`;
+
+    document.getElementById('office-type-label').textContent = typeLabel;
+    document.getElementById('office-structure-label').textContent = structureInfo;
+
+    document.getElementById('office-output-filename').value = `${state.office2pdf.name}-folio`;
+  } catch (err) {
+    console.error('Office load error:', err);
+    showToast('Could not parse office file.', true);
+  }
+}
+
+async function executeOfficeToPdf() {
+  if (!state.office2pdf.file) return;
+
+  const btn = document.getElementById('office-convert-btn');
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = `<span>Converting Document...</span>`;
+
+  try {
+    const { PDFDocument, rgb, StandardFonts } = window.PDFLib;
+    const pdfDoc = await PDFDocument.create();
+
+    const orientation = document.getElementById('office-orientation').value;
+    const pageSize = document.getElementById('office-pagesize').value;
+    const fontStyle = document.getElementById('office-font').value;
+
+    const fontRegular = await pdfDoc.embedFont(
+      fontStyle === 'serif' ? StandardFonts.TimesRoman : StandardFonts.Helvetica
+    );
+    const fontBold = await pdfDoc.embedFont(
+      fontStyle === 'serif' ? StandardFonts.TimesRomanBold : StandardFonts.HelveticaBold
+    );
+    const fontMono = await pdfDoc.embedFont(StandardFonts.Courier);
+
+    let pageW = pageSize === 'letter' ? 612.0 : 595.28;
+    let pageH = pageSize === 'letter' ? 792.0 : 841.89;
+
+    const isExcelOrPpt = state.office2pdf.type === 'excel' || state.office2pdf.type === 'powerpoint';
+    const useLandscape = orientation === 'landscape' || (orientation === 'auto' && isExcelOrPpt);
+
+    if (useLandscape) {
+      const temp = pageW;
+      pageW = pageH;
+      pageH = temp;
+    }
+
+    const margin = 48.0;
+    const contentW = pageW - margin * 2;
+
+    const wrapLines = (text, maxWidth, font, size) => {
+      const words = text.split(/\s+/);
+      const lines = [];
+      let currentLine = '';
+
+      for (const w of words) {
+        const test = currentLine ? `${currentLine} ${w}` : w;
+        if (font.widthOfTextAtSize(test, size) <= maxWidth) {
+          currentLine = test;
+        } else {
+          if (currentLine) lines.push(currentLine);
+          currentLine = w;
+        }
+      }
+      if (currentLine) lines.push(currentLine);
+      return lines.length > 0 ? lines : [''];
+    };
+
+    if (state.office2pdf.type === 'word' && state.office2pdf.parsedData?.paragraphs) {
+      const { paragraphs, tables } = state.office2pdf.parsedData;
+      let curPage = pdfDoc.addPage([pageW, pageH]);
+      let curY = pageH - margin;
+
+      curPage.drawText(state.office2pdf.name, {
+        x: margin,
+        y: curY,
+        size: 16,
+        font: fontBold,
+        color: rgb(0.08, 0.08, 0.07),
+      });
+      curY -= 26;
+
+      curPage.drawLine({
+        start: { x: margin, y: curY },
+        end: { x: pageW - margin, y: curY },
+        thickness: 1,
+        color: rgb(0.85, 0.83, 0.78),
+      });
+      curY -= 20;
+
+      for (const p of paragraphs) {
+        const fontSize = p.isHeading ? 14 : 10.5;
+        const font = p.isHeading ? fontBold : fontRegular;
+        const textColor = p.isHeading ? rgb(0.85, 0.47, 0.34) : rgb(0.12, 0.12, 0.11);
+        const lines = wrapLines(p.text, contentW, font, fontSize);
+
+        if (p.isHeading && curY < pageH - margin - 50) {
+          curY -= 8;
+        }
+
+        for (const line of lines) {
+          if (curY < margin + 30) {
+            curPage = pdfDoc.addPage([pageW, pageH]);
+            curY = pageH - margin;
+          }
+          curPage.drawText(line, {
+            x: margin,
+            y: curY,
+            size: fontSize,
+            font,
+            color: textColor,
+          });
+          curY -= fontSize * 1.45;
+        }
+        curY -= p.isHeading ? 6 : 4;
+      }
+
+      if (tables && tables.length > 0) {
+        for (const tbl of tables) {
+          if (curY < margin + 100) {
+            curPage = pdfDoc.addPage([pageW, pageH]);
+            curY = pageH - margin;
+          }
+          curY -= 12;
+
+          const numCols = Math.max(...tbl.map((r) => r.length), 1);
+          const colW = contentW / numCols;
+          const rowH = 22;
+
+          for (let rIdx = 0; rIdx < tbl.length; rIdx++) {
+            const row = tbl[rIdx];
+            if (curY < margin + 40) {
+              curPage = pdfDoc.addPage([pageW, pageH]);
+              curY = pageH - margin;
+            }
+
+            const isHeaderRow = rIdx === 0;
+            if (isHeaderRow) {
+              curPage.drawRectangle({
+                x: margin,
+                y: curY - 4,
+                width: contentW,
+                height: rowH,
+                color: rgb(0.95, 0.94, 0.91),
+              });
+            }
+
+            for (let cIdx = 0; cIdx < row.length; cIdx++) {
+              const cellText = row[cIdx] || '';
+              const maxC = Math.max(6, Math.floor(colW / 7));
+              const truncated = cellText.length > maxC ? cellText.slice(0, maxC - 2) + '..' : cellText;
+
+              curPage.drawText(truncated, {
+                x: margin + cIdx * colW + 4,
+                y: curY + 2,
+                size: 9,
+                font: isHeaderRow ? fontBold : fontRegular,
+                color: rgb(0.1, 0.1, 0.1),
+              });
+            }
+
+            curPage.drawLine({
+              start: { x: margin, y: curY - 4 },
+              end: { x: margin + contentW, y: curY - 4 },
+              thickness: 0.5,
+              color: rgb(0.85, 0.83, 0.78),
+            });
+            curY -= rowH;
+          }
+          curY -= 16;
+        }
+      }
+    } else if (state.office2pdf.type === 'excel' && state.office2pdf.parsedData?.rows) {
+      const { rows } = state.office2pdf.parsedData;
+      let curPage = pdfDoc.addPage([pageW, pageH]);
+      let curY = pageH - margin;
+
+      curPage.drawText(state.office2pdf.name, {
+        x: margin,
+        y: curY,
+        size: 15,
+        font: fontBold,
+        color: rgb(0.13, 0.45, 0.27),
+      });
+      curY -= 24;
+
+      const numCols = Math.min(Math.max(...rows.map((r) => r.length), 1), 10);
+      const colW = contentW / numCols;
+      const rowH = 20;
+
+      for (let rIdx = 0; rIdx < rows.length; rIdx++) {
+        const row = rows[rIdx];
+        if (curY < margin + 30) {
+          curPage = pdfDoc.addPage([pageW, pageH]);
+          curY = pageH - margin;
+        }
+
+        const isHeader = rIdx === 0;
+        if (isHeader) {
+          curPage.drawRectangle({
+            x: margin,
+            y: curY - 3,
+            width: contentW,
+            height: rowH,
+            color: rgb(0.13, 0.45, 0.27),
+          });
+        } else if (rIdx % 2 === 1) {
+          curPage.drawRectangle({
+            x: margin,
+            y: curY - 3,
+            width: contentW,
+            height: rowH,
+            color: rgb(0.98, 0.98, 0.96),
+          });
+        }
+
+        for (let cIdx = 0; cIdx < numCols; cIdx++) {
+          const val = String(row[cIdx] || '');
+          const maxChars = Math.max(6, Math.floor(colW / 7));
+          const text = val.length > maxChars ? val.slice(0, maxChars - 2) + '..' : val;
+
+          curPage.drawText(text, {
+            x: margin + cIdx * colW + 4,
+            y: curY + 2,
+            size: 8.5,
+            font: isHeader ? fontBold : (isNaN(Number(val.trim())) ? fontRegular : fontMono),
+            color: isHeader ? rgb(1, 1, 1) : rgb(0.1, 0.1, 0.1),
+          });
+        }
+
+        curPage.drawLine({
+          start: { x: margin, y: curY - 3 },
+          end: { x: margin + contentW, y: curY - 3 },
+          thickness: 0.5,
+          color: rgb(0.88, 0.86, 0.82),
+        });
+
+        curY -= rowH;
+      }
+    } else if (state.office2pdf.type === 'powerpoint' && state.office2pdf.parsedData?.slides) {
+      const { slides } = state.office2pdf.parsedData;
+      const slideW = 841.89;
+      const slideH = 473.56;
+
+      for (let sIdx = 0; sIdx < slides.length; sIdx++) {
+        const slide = slides[sIdx];
+        const page = pdfDoc.addPage([slideW, slideH]);
+
+        page.drawRectangle({
+          x: 0,
+          y: 0,
+          width: slideW,
+          height: slideH,
+          color: rgb(0.98, 0.976, 0.96),
+        });
+
+        page.drawRectangle({
+          x: 40,
+          y: 35,
+          width: slideW - 80,
+          height: slideH - 70,
+          color: rgb(1, 1, 1),
+          borderColor: rgb(0.9, 0.88, 0.84),
+          borderWidth: 1.2,
+        });
+
+        page.drawText(`SLIDE ${sIdx + 1} OF ${slides.length}`, {
+          x: 64,
+          y: slideH - 70,
+          size: 9,
+          font: fontBold,
+          color: rgb(0.85, 0.47, 0.34),
+        });
+
+        page.drawText(slide.title, {
+          x: 64,
+          y: slideH - 105,
+          size: 22,
+          font: fontBold,
+          color: rgb(0.08, 0.08, 0.07),
+        });
+
+        page.drawLine({
+          start: { x: 64, y: slideH - 120 },
+          end: { x: slideW - 64, y: slideH - 120 },
+          thickness: 1,
+          color: rgb(0.9, 0.88, 0.84),
+        });
+
+        let bY = slideH - 155;
+        for (const item of slide.body.slice(0, 8)) {
+          const itemLines = wrapLines(item, slideW - 160, fontRegular, 12);
+          for (let li = 0; li < itemLines.length; li++) {
+            if (bY > 60) {
+              if (li === 0) {
+                page.drawText('•', {
+                  x: 68,
+                  y: bY,
+                  size: 14,
+                  font: fontBold,
+                  color: rgb(0.85, 0.47, 0.34),
+                });
+              }
+              page.drawText(itemLines[li], {
+                x: 88,
+                y: bY,
+                size: 12,
+                font: fontRegular,
+                color: rgb(0.2, 0.2, 0.2),
+              });
+              bY -= 20;
+            }
+          }
+          bY -= 6;
+        }
+
+        page.drawText(`${state.office2pdf.name} • Folio Presentation Studio`, {
+          x: 64,
+          y: 48,
+          size: 9,
+          font: fontRegular,
+          color: rgb(0.5, 0.5, 0.5),
+        });
+      }
+    } else {
+      const rawText = new TextDecoder().decode(state.office2pdf.arrayBuffer);
+      const lines = rawText.split(/\r?\n/);
+      let curPage = pdfDoc.addPage([pageW, pageH]);
+      let curY = pageH - margin;
+
+      curPage.drawText(state.office2pdf.name, {
+        x: margin,
+        y: curY,
+        size: 14,
+        font: fontBold,
+        color: rgb(0.08, 0.08, 0.07),
+      });
+      curY -= 24;
+
+      for (const line of lines) {
+        const wrapped = wrapLines(line || ' ', contentW, fontRegular, 10);
+        for (const wl of wrapped) {
+          if (curY < margin + 20) {
+            curPage = pdfDoc.addPage([pageW, pageH]);
+            curY = pageH - margin;
+          }
+          curPage.drawText(wl, {
+            x: margin,
+            y: curY,
+            size: 10,
+            font: fontRegular,
+            color: rgb(0.12, 0.12, 0.11),
+          });
+          curY -= 14;
+        }
+      }
+    }
+
+    const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+    const rawName = document.getElementById('office-output-filename').value.trim() || 'converted-document';
+    const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+
+    downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
+    showToast(`Converted ${state.office2pdf.file.name} to PDF (${formatBytes(pdfBytes.byteLength)})!`);
+  } catch (err) {
+    console.error('Office conversion error:', err);
+    showToast('Failed to convert office document to PDF.', true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+/* =========================================================================
  * REALISTIC SAMPLE FILE GENERATOR FOR ALL 8 TOOLS (1-CLICK TEST)
  * ========================================================================= */
 async function generateSamplePdf(title, pagesCount, accentHex, author = 'Editorial Board') {
@@ -1839,6 +2423,17 @@ async function generateSampleFilesForActiveTool() {
       const f = await generateSamplePdf('Confidential Corporate Audit', 4, '#C53030', 'Dr. Eleanor Vance (Senior Auditor)');
       await loadSecurityFile([f]);
       showToast('Loaded sample PDF with metadata tags ready for security testing.');
+    } else if (state.activeTool === 'office2pdf') {
+      const sampleCsv = `Department,Metric Q1,Metric Q2,Target,Status
+Design Systems,94.2%,98.5%,95.0%,Exceeded
+Core Engineering,88.4%,91.2%,90.0%,On Track
+Security & Privacy,100%,100%,100%,Optimal
+Mobile Platforms,85.0%,89.5%,88.0%,On Track
+Cloud Operations,99.9%,99.99%,99.9%,Exceeded`;
+      const blob = new Blob([sampleCsv], { type: 'text/csv' });
+      const f = new File([blob], 'quarterly-executive-metrics.csv', { type: 'text/csv' });
+      await loadOfficeFile([f]);
+      showToast('Loaded sample executive spreadsheet ready for PDF conversion.');
     }
   } catch (err) {
     console.error('Sample generation error:', err);
@@ -2078,6 +2673,16 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('sec-protect-submit-btn').addEventListener('click', executeProtect);
   document.getElementById('sec-sanitize-submit-btn').addEventListener('click', executeSanitize);
+
+  // Tool 9: Office to PDF (Word, Excel, PowerPoint, Text)
+  const officeInput = document.getElementById('office-input');
+  wireDropzone(document.getElementById('office-dropzone'), officeInput, loadOfficeFile);
+  document.getElementById('office-change-file').addEventListener('click', () => {
+    document.getElementById('office-workspace').classList.add('hidden');
+    document.getElementById('office-dropzone').classList.remove('hidden');
+    officeInput.click();
+  });
+  document.getElementById('office-convert-btn').addEventListener('click', executeOfficeToPdf);
 
   // Accessible Modal Dialog
   const modalDialog = document.getElementById('android-modal');

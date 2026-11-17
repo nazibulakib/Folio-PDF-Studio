@@ -147,7 +147,7 @@
           </span>
         </button>
 
-        <!-- 8. Protect & Security (NEW) -->
+        <!-- 8. Protect & Security -->
         <button class="nav-item" data-tool="security" role="tab" aria-selected="false" id="tab-security">
           <span class="nav-icon">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -158,6 +158,23 @@
           <span class="nav-text">
             <strong>Protect &amp; Security</strong>
             <small>Password &amp; sanitize</small>
+          </span>
+        </button>
+
+        <!-- 9. Office to PDF (Word, Excel, PowerPoint) -->
+        <button class="nav-item" data-tool="office2pdf" role="tab" aria-selected="false" id="tab-office2pdf">
+          <span class="nav-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+          </span>
+          <span class="nav-text">
+            <strong>Office to PDF</strong>
+            <small>Word, Excel, PowerPoint</small>
           </span>
         </button>
       </nav>
@@ -499,6 +516,7 @@
                 <span class="preset-tag">100% Vector Text</span>
               </div>
               <p>Strips redundant metadata, compacts PDF object streams, and preserves 100% vector typography and links.</p>
+              <div class="preset-estimate" id="estimate-lossless">Est. ~0 KB (-15%)</div>
             </div>
 
             <div class="preset-card active" data-preset="balanced" tabindex="0" role="radio" aria-checked="true">
@@ -507,6 +525,7 @@
                 <span class="preset-tag">Recommended</span>
               </div>
               <p>Smart surface optimization at crisp 150 DPI JPEG for massive size reductions while maintaining high legibility.</p>
+              <div class="preset-estimate" id="estimate-balanced">Est. ~0 KB (-52%)</div>
             </div>
 
             <div class="preset-card" data-preset="extreme" tabindex="0" role="radio" aria-checked="false">
@@ -515,6 +534,7 @@
                 <span class="preset-tag">Smallest Size</span>
               </div>
               <p>Optimizes pages at 105 DPI for strict email attachment limits or official upload portals.</p>
+              <div class="preset-estimate" id="estimate-extreme">Est. ~0 KB (-78%)</div>
             </div>
           </div>
 
@@ -898,6 +918,99 @@
                 </svg>
               </button>
             </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 9. OFFICE TO PDF VIEW -->
+      <section class="tool-panel hidden" id="panel-office2pdf" role="tabpanel" aria-labelledby="tab-office2pdf">
+        <input type="file" id="office-input" class="hidden-input" accept=".docx,.doc,.pptx,.ppt,.xlsx,.xls,.csv,.tsv,.txt,.md" />
+        
+        <div class="dropzone" id="office-dropzone" tabindex="0" role="button" aria-label="Drop Word, Excel, or PowerPoint document">
+          <div class="dropzone-icon">
+            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+              <polyline points="14 2 14 8 20 8"/>
+              <line x1="16" y1="13" x2="8" y2="13"/>
+              <line x1="16" y1="17" x2="8" y2="17"/>
+              <polyline points="10 9 9 9 8 9"/>
+            </svg>
+          </div>
+          <h3>Drop an Office document, or <span class="accent-link">browse files</span></h3>
+          <p>Supports Word (.docx), PowerPoint (.pptx), Excel (.xlsx, .csv), and Text (.txt, .md)</p>
+          <div class="dropzone-formats">
+            <span class="format-pill">Word .docx</span>
+            <span class="format-pill">PowerPoint .pptx</span>
+            <span class="format-pill">Excel .xlsx / .csv</span>
+            <span class="format-pill">Plain Text .txt</span>
+          </div>
+        </div>
+
+        <div class="workspace-card hidden" id="office-workspace">
+          <div class="card-toolbar">
+            <div class="toolbar-summary">
+              <strong id="office-doc-name">document.docx</strong>
+              <span class="mono-stat" id="office-doc-meta">Microsoft Word • 0 KB</span>
+            </div>
+            <div class="toolbar-buttons">
+              <button class="btn-ghost danger-text" id="office-change-file" type="button">Change Document</button>
+            </div>
+          </div>
+
+          <!-- Document Inspection Summary Card -->
+          <div class="office-summary-card" id="office-summary-card">
+            <div class="office-type-badge" id="office-type-badge">
+              <span class="type-icon" id="office-type-icon">W</span>
+              <div>
+                <strong id="office-type-label">Microsoft Word Document</strong>
+                <p id="office-structure-label">Extracting document elements...</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Conversion Layout Options -->
+          <div class="settings-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 22px;">
+            <div class="setting-item">
+              <label for="office-orientation">Page Orientation</label>
+              <select id="office-orientation" class="select-control">
+                <option value="auto" selected>Auto-Detect (Best Fit)</option>
+                <option value="portrait">Portrait</option>
+                <option value="landscape">Landscape</option>
+              </select>
+            </div>
+            <div class="setting-item">
+              <label for="office-pagesize">Page Format</label>
+              <select id="office-pagesize" class="select-control">
+                <option value="a4" selected>Standard A4 (210 × 297 mm)</option>
+                <option value="letter">US Letter (8.5 × 11 in)</option>
+              </select>
+            </div>
+            <div class="setting-item">
+              <label for="office-font">Typography Style</label>
+              <select id="office-font" class="select-control">
+                <option value="serif" selected>Newsreader (Editorial Serif)</option>
+                <option value="sans">Plus Jakarta (Modern Sans)</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Action Bar -->
+          <div class="action-bar">
+            <div class="output-name-group">
+              <label for="office-output-filename">Output filename</label>
+              <div class="input-with-suffix">
+                <input type="text" id="office-output-filename" value="converted-document" />
+                <span>.pdf</span>
+              </div>
+            </div>
+            <button class="btn-primary" id="office-convert-btn" type="button">
+              <span>Convert Office to PDF</span>
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+                <polyline points="7 10 12 15 17 10"/>
+                <line x1="12" y1="15" x2="12" y2="3"/>
+              </svg>
+            </button>
           </div>
         </div>
       </section>
