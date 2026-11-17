@@ -1,11 +1,15 @@
-const CACHE_NAME = 'folio-pdf-studio-v1';
+const CACHE_NAME = 'folio-pdf-studio-v2';
 const ASSETS = [
   './',
   './index.html',
   './styles.css',
   './app.js',
   './manifest.json',
-  './icon.svg'
+  './icon.svg',
+  './vendor/pdf-lib.min.js',
+  './vendor/pdf.min.js',
+  './vendor/pdf.worker.min.js',
+  './vendor/jszip.min.js'
 ];
 
 self.addEventListener('install', (event) => {

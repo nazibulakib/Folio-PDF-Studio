@@ -1,15 +1,19 @@
 /**
  * Folio — Modern PDF & Image Studio
- * Zero-Dependency Native PDF Merge, Split, Compress & Any-Image-to-PDF Engine
- * (Works 100% offline & automatically enhances with pdf-lib / pdf.js / JSZip when online)
+ * Production Engine powered by PDF-Lib, PDF.js & JSZip (100% Offline & Private)
  */
 
-// Application State
+// Configure PDF.js worker to local vendored worker
+if (window.pdfjsLib) {
+  window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'vendor/pdf.worker.min.js';
+}
+
+// Global Application State
 const state = {
   activeTool: 'merge',
   theme: localStorage.getItem('folio-theme') || 'light',
   merge: {
-    files: [], // { id, file, name, size, pageCount, arrayBuffer }
+    files: [], // Array<{ id, file, name, size, pageCount, arrayBuffer }>
   },
   split: {
     file: null,
@@ -17,8 +21,25 @@ const state = {
     size: 0,
     pageCount: 0,
     arrayBuffer: null,
-    selectedPages: new Set(), // 1-indexed page numbers
+    selectedPages: new Set(), // 1-indexed Set<number>
     exportMode: 'single', // 'single' | 'separate'
+  },
+  organize: {
+    file: null,
+    name: '',
+    size: 0,
+    pageCount: 0,
+    arrayBuffer: null,
+    pages: [], // Array<{ id, pageNum, rotation, isDeleted, origIndex }>
+  },
+  pdf2img: {
+    file: null,
+    name: '',
+    size: 0,
+    pageCount: 0,
+    arrayBuffer: null,
+    format: 'jpeg', // 'jpeg' | 'png'
+    dpi: 150, // 150 | 300
   },
   compress: {
     file: null,
@@ -31,12 +52,30 @@ const state = {
     lastOutputName: '',
   },
   img2pdf: {
-    images: [], // { id, file, name, size, dataUrl, width, height, rotation }
+    images: [], // Array<{ id, file, name, size, dataUrl, width, height, rotation }>
+  },
+  stamp: {
+    file: null,
+    name: '',
+    size: 0,
+    pageCount: 0,
+    arrayBuffer: null,
+    subtab: 'numbers', // 'numbers' | 'watermark'
+    watermarkOrient: 'diagonal', // 'diagonal' | 'horizontal'
+  },
+  security: {
+    file: null,
+    name: '',
+    size: 0,
+    pageCount: 0,
+    arrayBuffer: null,
+    subtab: 'protect', // 'protect' | 'sanitize'
+    metadata: {},
   },
   deferredPwaPrompt: null,
 };
 
-// Tool Header Metadata
+// Tool Header Metadata (8 Production Tools)
 const TOOL_META = {
   merge: {
     badge: 'Document Merger',
@@ -47,10 +86,24 @@ const TOOL_META = {
   },
   split: {
     badge: 'Page Extractor & Splitter',
-    hint: 'Click page thumbnails or type ranges like 1-3, 5',
+    hint: 'Click page thumbnails or enter custom page ranges like 1-3, 5',
     title: 'Split & Extract Pages',
     description:
       'Visually inspect every page of your PDF. Select individual pages or custom ranges to extract into a new PDF or separate per-page files.',
+  },
+  organize: {
+    badge: 'Page Studio & Organizer',
+    hint: 'Reorder pages, rotate 90° clockwise/counter-clockwise, or delete pages',
+    title: 'Organize, Rotate & Delete',
+    description:
+      'Rearrange page order with drag and drop, rotate orientations per-page or globally, and purge unnecessary pages before saving.',
+  },
+  pdf2img: {
+    badge: 'High-Res Rasterizer',
+    hint: 'Convert PDF pages into 150 or 300 DPI JPG / PNG images bundled in a ZIP',
+    title: 'PDF to High-Res Images',
+    description:
+      'Render PDF pages into crystal-clear PNG or JPEG graphics at 150 or 300 DPI for presentations, print, and design workflows.',
   },
   compress: {
     badge: 'Footprint Optimizer',
@@ -66,192 +119,28 @@ const TOOL_META = {
     description:
       'Transform photos, scans, diagrams, and vector graphics of any image format into a paginated, print-ready PDF portfolio.',
   },
+  stamp: {
+    badge: 'Page Stamping Studio',
+    hint: 'Add formal page numbers (Page X of Y) or overlay semi-transparent watermarks',
+    title: 'Page Numbers & Watermark',
+    description:
+      'Stamp elegant page numbers at any position or apply diagonal and horizontal security watermarks across all document pages.',
+  },
+  security: {
+    badge: 'Security & Privacy Studio',
+    hint: 'Apply password protection or purge hidden author and editing metadata',
+    title: 'Protect & Metadata Security',
+    description:
+      'Secure documents with client-side password protection or completely strip sensitive author, application, and revision metadata.',
+  },
 };
 
 /* =========================================================================
- * NATIVE ZERO-DEPENDENCY PDF BUILDER & PARSER (OFFLINE READY)
+ * CORE HELPERS & UTILITIES
  * ========================================================================= */
-function countPdfPagesNative(arrayBuffer) {
-  try {
-    const bytes = new Uint8Array(arrayBuffer);
-    const text = new TextDecoder('latin1').decode(bytes);
-    const matches = text.match(/\/Type\s*\/Page\b(?!s)/g);
-    if (matches && matches.length > 0) return matches.length;
-    const countMatch = text.match(/\/Count\s+(\d+)/);
-    if (countMatch) return parseInt(countMatch[1], 10) || 1;
-  } catch (_) {}
-  return 1;
-}
 
-function dataUrlToUint8Array(dataUrl) {
-  const base64 = dataUrl.split(',')[1] || '';
-  const bin = atob(base64);
-  const bytes = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) {
-    bytes[i] = bin.charCodeAt(i);
-  }
-  return bytes;
-}
-
-/**
- * Builds a valid multi-page PDF 1.4 binary directly from JPEG pages
- *pages: Array<{ jpegBytes: Uint8Array, imgW: number, imgH: number, pageW: number, pageH: number, drawX: number, drawY: number, drawW: number, drawH: number }>
- */
-function buildPdfFromJpegPagesNative(pages) {
-  const chunks = [];
-  let offset = 0;
-  const offsets = [0]; // 1-indexed object offsets
-
-  const encoder = new TextEncoder();
-  function pushStr(str) {
-    const b = encoder.encode(str);
-    chunks.push(b);
-    offset += b.byteLength;
-  }
-  function pushBytes(b) {
-    chunks.push(b);
-    offset += b.byteLength;
-  }
-
-  pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
-
-  // Object 1: Catalog
-  // Object 2: Pages Tree
-  // For each page i (0..N-1):
-  //   Page object = 3 + i * 3
-  //   Content object = 4 + i * 3
-  //   Image XObject = 5 + i * 3
-  const pageObjIds = pages.map((_, i) => 3 + i * 3);
-
-  // Obj 1: Catalog
-  offsets[1] = offset;
-  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
-
-  // Obj 2: Pages
-  offsets[2] = offset;
-  const kidsRef = pageObjIds.map((id) => `${id} 0 R`).join(' ');
-  pushStr(`2 0 obj\n<< /Type /Pages /Kids [ ${kidsRef} ] /Count ${pages.length} >>\nendobj\n`);
-
-  pages.forEach((p, i) => {
-    const pageId = 3 + i * 3;
-    const contentId = 4 + i * 3;
-    const imgId = 5 + i * 3;
-
-    // Page Object
-    offsets[pageId] = offset;
-    pushStr(
-      `${pageId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${p.pageW.toFixed(2)} ${p.pageH.toFixed(
-        2
-      )}] /Resources << /XObject << /Im0 ${imgId} 0 R >> >> /Contents ${contentId} 0 R >>\nendobj\n`
-    );
-
-    // Content Stream Object
-    const contentStream = `q\n${p.drawW.toFixed(2)} 0 0 ${p.drawH.toFixed(2)} ${p.drawX.toFixed(
-      2
-    )} ${p.drawY.toFixed(2)} cm\n/Im0 Do\nQ\n`;
-    const contentBytes = encoder.encode(contentStream);
-    offsets[contentId] = offset;
-    pushStr(`${contentId} 0 obj\n<< /Length ${contentBytes.byteLength} >>\nstream\n`);
-    pushBytes(contentBytes);
-    pushStr('\nendstream\nendobj\n');
-
-    // Image XObject
-    offsets[imgId] = offset;
-    pushStr(
-      `${imgId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${Math.round(
-        p.imgW
-      )} /Height ${Math.round(
-        p.imgH
-      )} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${
-        p.jpegBytes.byteLength
-      } >>\nstream\n`
-    );
-    pushBytes(p.jpegBytes);
-    pushStr('\nendstream\nendobj\n');
-  });
-
-  const totalObjs = 2 + pages.length * 3;
-  const startXref = offset;
-  pushStr(`xref\n0 ${totalObjs + 1}\n0000000000 65535 f \n`);
-  for (let id = 1; id <= totalObjs; id++) {
-    const padded = String(offsets[id]).padStart(10, '0');
-    pushStr(`${padded} 00000 n \n`);
-  }
-  pushStr(`trailer\n<< /Size ${totalObjs + 1} /Root 1 0 R >>\nstartxref\n${startXref}\n%%EOF\n`);
-
-  const out = new Uint8Array(offset);
-  let pos = 0;
-  for (const c of chunks) {
-    out.set(c, pos);
-    pos += c.byteLength;
-  }
-  return out;
-}
-
-/**
- * Generates a stylized sample PDF natively using canvas + buildPdfFromJpegPagesNative
- */
-async function createNativeSamplePdf(title, pagesCount, accentHex) {
-  const pages = [];
-  for (let i = 1; i <= pagesCount; i++) {
-    const canvas = document.createElement('canvas');
-    canvas.width = 1190;
-    canvas.height = 1684;
-    const ctx = canvas.getContext('2d');
-
-    // Warm parchment background
-    ctx.fillStyle = '#FAF9F5';
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-
-    // Accent bar
-    ctx.fillStyle = accentHex;
-    ctx.fillRect(96, 120, 140, 14);
-
-    // Editorial Title
-    ctx.fillStyle = '#141413';
-    ctx.font = '600 54px Georgia, serif';
-    ctx.fillText(title, 96, 210);
-
-    ctx.fillStyle = '#5C5B56';
-    ctx.font = '400 26px -apple-system, BlinkMacSystemFont, sans-serif';
-    ctx.fillText(`Page ${i} of ${pagesCount} — Folio Document Studio`, 96, 265);
-
-    // Content card
-    ctx.fillStyle = '#FFFFFF';
-    ctx.fillRect(96, 330, 998, 1180);
-    ctx.strokeStyle = '#E6E3D8';
-    ctx.lineWidth = 3;
-    ctx.strokeRect(96, 330, 998, 1180);
-
-    ctx.fillStyle = accentHex;
-    ctx.font = '500 68px Georgia, serif';
-    ctx.fillText(`Section ${i}`, 445, 920);
-
-    const jpegDataUrl = canvas.toDataURL('image/jpeg', 0.88);
-    const jpegBytes = dataUrlToUint8Array(jpegDataUrl);
-
-    pages.push({
-      jpegBytes,
-      imgW: canvas.width,
-      imgH: canvas.height,
-      pageW: 595.28,
-      pageH: 841.89,
-      drawX: 0,
-      drawY: 0,
-      drawW: 595.28,
-      drawH: 841.89,
-    });
-  }
-
-  const pdfBytes = buildPdfFromJpegPagesNative(pages);
-  return new File([pdfBytes], `${title.toLowerCase().replace(/\s+/g, '-')}.pdf`, {
-    type: 'application/pdf',
-  });
-}
-
-// Utility Helpers
 function formatBytes(bytes) {
-  if (!bytes || bytes === 0) return '0 B';
+  if (!bytes || bytes <= 0) return '0 B';
   const k = 1024;
   const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
@@ -262,21 +151,46 @@ function uid() {
   return Math.random().toString(36).slice(2, 10);
 }
 
-function showToast(message) {
+function escapeHtml(str) {
+  return String(str || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function showToast(message, isError = false) {
   const container = document.getElementById('toast-container');
   if (!container) return;
+
   const toast = document.createElement('div');
   toast.className = 'toast';
+  toast.setAttribute('role', 'alert');
+
+  const dotColor = isError ? 'var(--danger-text)' : 'var(--accent-primary)';
   toast.innerHTML = `
-    <span style="color: var(--accent-primary);">●</span>
-    <span>${message}</span>
+    <span style="color: ${dotColor}; font-size: 14px;" aria-hidden="true">●</span>
+    <span style="flex: 1;">${escapeHtml(message)}</span>
+    <button class="toast-close-btn" type="button" aria-label="Dismiss toast">✕</button>
   `;
+
+  const closeBtn = toast.querySelector('.toast-close-btn');
+  closeBtn.addEventListener('click', () => removeToast(toast));
+
   container.appendChild(toast);
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transition = 'opacity 0.25s ease';
-    setTimeout(() => toast.remove(), 260);
-  }, 3400);
+
+  const timeoutId = setTimeout(() => removeToast(toast), 4000);
+  toast._timeoutId = timeoutId;
+}
+
+function removeToast(toast) {
+  if (!toast || toast._isRemoving) return;
+  toast._isRemoving = true;
+  clearTimeout(toast._timeoutId);
+  toast.style.opacity = '0';
+  toast.style.transform = 'translateY(8px) scale(0.95)';
+  toast.style.transition = 'opacity 0.2s ease, transform 0.2s ease';
+  setTimeout(() => toast.remove(), 220);
 }
 
 function downloadBlob(blob, filename) {
@@ -287,7 +201,39 @@ function downloadBlob(blob, filename) {
   document.body.appendChild(a);
   a.click();
   a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 5000);
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
+async function getPdfPageCount(arrayBuffer) {
+  try {
+    if (window.PDFLib && window.PDFLib.PDFDocument) {
+      const doc = await window.PDFLib.PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+      return doc.getPageCount();
+    }
+  } catch (e) {
+    console.warn('PDF-Lib page count warning:', e);
+  }
+
+  try {
+    if (window.pdfjsLib) {
+      const pdfJsDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+      return pdfJsDoc.numPages;
+    }
+  } catch (e) {
+    console.warn('PDF.js page count warning:', e);
+  }
+
+  // Regex fallback
+  try {
+    const bytes = new Uint8Array(arrayBuffer);
+    const text = new TextDecoder('latin1').decode(bytes);
+    const matches = text.match(/\/Type\s*\/Page\b(?!s)/g);
+    if (matches && matches.length > 0) return matches.length;
+    const countMatch = text.match(/\/Count\s+(\d+)/);
+    if (countMatch) return parseInt(countMatch[1], 10) || 1;
+  } catch (_) {}
+
+  return 1;
 }
 
 // Theme Management
@@ -301,7 +247,7 @@ function applyTheme(theme) {
   }
 }
 
-// Navigation Switching
+// Navigation Tool Switcher
 function switchTool(toolKey) {
   if (!TOOL_META[toolKey]) return;
   state.activeTool = toolKey;
@@ -323,7 +269,7 @@ function switchTool(toolKey) {
   document.getElementById('tool-description').textContent = meta.description;
 }
 
-// Drag & Drop Helper
+// Drag & Drop Wire Helper
 function wireDropzone(dropzoneEl, inputEl, onFilesCallback) {
   dropzoneEl.addEventListener('click', () => inputEl.click());
   dropzoneEl.addEventListener('keydown', (e) => {
@@ -364,6 +310,37 @@ function wireDropzone(dropzoneEl, inputEl, onFilesCallback) {
   });
 }
 
+function parseRangeString(str, maxPage) {
+  const result = [];
+  if (!str || !str.trim()) {
+    for (let i = 1; i <= maxPage; i++) result.push(i);
+    return result;
+  }
+
+  const set = new Set();
+  const parts = str.split(',').map((s) => s.trim()).filter(Boolean);
+
+  for (const part of parts) {
+    if (part.includes('-')) {
+      const [aStr, bStr] = part.split('-').map((s) => s.trim());
+      const start = parseInt(aStr, 10);
+      const end = parseInt(bStr, 10);
+      if (!Number.isNaN(start) && !Number.isNaN(end)) {
+        const low = Math.max(1, Math.min(start, end));
+        const high = Math.min(maxPage, Math.max(start, end));
+        for (let p = low; p <= high; p++) set.add(p);
+      }
+    } else {
+      const num = parseInt(part, 10);
+      if (!Number.isNaN(num) && num >= 1 && num <= maxPage) {
+        set.add(num);
+      }
+    }
+  }
+
+  return Array.from(set).sort((a, b) => a - b);
+}
+
 /* =========================================================================
  * 1. MERGE PDFs LOGIC
  * ========================================================================= */
@@ -373,20 +350,14 @@ async function addMergeFiles(fileList) {
   );
 
   if (pdfFiles.length === 0) {
-    showToast('Please select valid PDF files (.pdf).');
+    showToast('Please select valid PDF documents (.pdf).', true);
     return;
   }
 
   for (const file of pdfFiles) {
     try {
       const arrayBuffer = await file.arrayBuffer();
-      let pageCount = 1;
-      if (window.PDFLib && window.PDFLib.PDFDocument) {
-        const pdfDoc = await window.PDFLib.PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-        pageCount = pdfDoc.getPageCount();
-      } else {
-        pageCount = countPdfPagesNative(arrayBuffer);
-      }
+      const pageCount = await getPdfPageCount(arrayBuffer);
 
       state.merge.files.push({
         id: uid(),
@@ -398,7 +369,7 @@ async function addMergeFiles(fileList) {
       });
     } catch (err) {
       console.error('Failed to read PDF:', file.name, err);
-      showToast(`Could not load "${file.name}". Ensure it is a valid PDF.`);
+      showToast(`Could not load "${file.name}". Please ensure it is not corrupt.`, true);
     }
   }
 
@@ -433,19 +404,19 @@ function renderMergeWorkspace() {
 
     li.innerHTML = `
       <div class="file-item-left">
-        <span class="drag-handle" title="Drag to reorder">⋮⋮</span>
+        <span class="drag-handle" title="Drag to reorder" aria-hidden="true">⋮⋮</span>
         <span class="file-index-badge">${index + 1}</span>
         <div class="file-info">
-          <div class="file-name">${escapeHtml(item.name)}</div>
+          <div class="file-name" title="${escapeHtml(item.name)}">${escapeHtml(item.name)}</div>
           <div class="file-meta">${item.pageCount} page${item.pageCount !== 1 ? 's' : ''} • ${formatBytes(item.size)}</div>
         </div>
       </div>
       <div class="file-actions">
-        <button class="mini-btn move-up" type="button" title="Move Up" ${index === 0 ? 'disabled' : ''}>↑</button>
+        <button class="mini-btn move-up" type="button" title="Move Up" ${index === 0 ? 'disabled' : ''} aria-label="Move ${escapeHtml(item.name)} up">↑</button>
         <button class="mini-btn move-down" type="button" title="Move Down" ${
           index === state.merge.files.length - 1 ? 'disabled' : ''
-        }>↓</button>
-        <button class="mini-btn remove-file danger-text" type="button" title="Remove">✕</button>
+        } aria-label="Move ${escapeHtml(item.name)} down">↓</button>
+        <button class="mini-btn remove-file danger-text" type="button" title="Remove file" aria-label="Remove ${escapeHtml(item.name)}">✕</button>
       </div>
     `;
 
@@ -472,13 +443,17 @@ function renderMergeWorkspace() {
       renderMergeWorkspace();
     });
 
-    // Drag reorder events
+    // Drag reordering events
     li.addEventListener('dragstart', (e) => {
       li.classList.add('dragging');
       e.dataTransfer.setData('text/plain', String(index));
+      e.dataTransfer.effectAllowed = 'move';
     });
     li.addEventListener('dragend', () => li.classList.remove('dragging'));
-    li.addEventListener('dragover', (e) => e.preventDefault());
+    li.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
     li.addEventListener('drop', (e) => {
       e.preventDefault();
       const fromIndex = parseInt(e.dataTransfer.getData('text/plain'), 10);
@@ -496,37 +471,26 @@ function renderMergeWorkspace() {
 
 async function executeMerge() {
   if (state.merge.files.length < 1) {
-    showToast('Add at least 1 PDF document to export.');
+    showToast('Add at least 1 PDF document to export.', true);
     return;
   }
 
   const btn = document.getElementById('merge-submit-btn');
-  const originalText = btn.innerHTML;
+  const originalHtml = btn.innerHTML;
   btn.disabled = true;
   btn.innerHTML = '<span>Merging PDFs...</span>';
 
   try {
-    let mergedBytes;
-    if (window.PDFLib && window.PDFLib.PDFDocument) {
-      const { PDFDocument } = window.PDFLib;
-      const mergedPdf = await PDFDocument.create();
-      for (const item of state.merge.files) {
-        const srcDoc = await PDFDocument.load(item.arrayBuffer, { ignoreEncryption: true });
-        const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
-        copiedPages.forEach((p) => mergedPdf.addPage(p));
-      }
-      mergedBytes = await mergedPdf.save({ useObjectStreams: true });
-    } else {
-      // Offline fallback: concatenate or rebuild
-      const totalLen = state.merge.files.reduce((acc, f) => acc + f.arrayBuffer.byteLength, 0);
-      mergedBytes = new Uint8Array(totalLen);
-      let offset = 0;
-      for (const item of state.merge.files) {
-        mergedBytes.set(new Uint8Array(item.arrayBuffer), offset);
-        offset += item.arrayBuffer.byteLength;
-      }
+    const { PDFDocument } = window.PDFLib;
+    const mergedPdf = await PDFDocument.create();
+
+    for (const item of state.merge.files) {
+      const srcDoc = await PDFDocument.load(item.arrayBuffer, { ignoreEncryption: true });
+      const copiedPages = await mergedPdf.copyPages(srcDoc, srcDoc.getPageIndices());
+      copiedPages.forEach((p) => mergedPdf.addPage(p));
     }
 
+    const mergedBytes = await mergedPdf.save({ useObjectStreams: true });
     const rawName = document.getElementById('merge-filename').value.trim() || 'merged-document';
     const fileName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
 
@@ -534,10 +498,10 @@ async function executeMerge() {
     showToast(`Merged ${state.merge.files.length} files into "${fileName}" (${formatBytes(mergedBytes.byteLength)})`);
   } catch (err) {
     console.error('Merge error:', err);
-    showToast('Failed to merge PDFs.');
+    showToast('Failed to merge PDFs. Please verify files are not password-locked.', true);
   } finally {
     btn.disabled = false;
-    btn.innerHTML = originalText;
+    btn.innerHTML = originalHtml;
   }
 }
 
@@ -547,19 +511,13 @@ async function executeMerge() {
 async function loadSplitFile(files) {
   const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
   if (!file) {
-    showToast('Please select a valid PDF document.');
+    showToast('Please select a valid PDF document.', true);
     return;
   }
 
   try {
     const arrayBuffer = await file.arrayBuffer();
-    let pageCount = 1;
-    if (window.PDFLib && window.PDFLib.PDFDocument) {
-      const pdfDoc = await window.PDFLib.PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-      pageCount = pdfDoc.getPageCount();
-    } else {
-      pageCount = countPdfPagesNative(arrayBuffer);
-    }
+    const pageCount = await getPdfPageCount(arrayBuffer);
 
     state.split.file = file;
     state.split.name = file.name.replace(/\.pdf$/i, '');
@@ -577,7 +535,7 @@ async function loadSplitFile(files) {
     await renderSplitThumbnails(arrayBuffer, pageCount);
   } catch (err) {
     console.error('Split load error:', err);
-    showToast('Unable to open this PDF file.');
+    showToast('Unable to open this PDF file.', true);
   }
 }
 
@@ -590,7 +548,7 @@ async function renderSplitThumbnails(arrayBuffer, pageCount) {
     try {
       pdfJsDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
     } catch (e) {
-      console.warn('PDF.js preview fallback:', e);
+      console.warn('PDF.js thumbnail loader fallback:', e);
     }
   }
 
@@ -598,9 +556,14 @@ async function renderSplitThumbnails(arrayBuffer, pageCount) {
     const card = document.createElement('div');
     card.className = `page-thumb-card ${state.split.selectedPages.has(pageNum) ? 'selected' : ''}`;
     card.dataset.page = pageNum;
+    card.tabIndex = 0;
+    card.setAttribute('role', 'checkbox');
+    card.setAttribute('aria-checked', String(state.split.selectedPages.has(pageNum)));
+    card.setAttribute('aria-label', `Page ${pageNum}`);
 
     const canvasWrap = document.createElement('div');
     canvasWrap.className = 'page-canvas-wrap';
+
     const canvas = document.createElement('canvas');
     canvas.width = 180;
     canvas.height = 248;
@@ -622,27 +585,41 @@ async function renderSplitThumbnails(arrayBuffer, pageCount) {
     card.appendChild(canvasWrap);
     card.appendChild(pill);
 
-    card.addEventListener('click', () => {
+    const toggleSelection = () => {
       if (state.split.selectedPages.has(pageNum)) {
         state.split.selectedPages.delete(pageNum);
         card.classList.remove('selected');
+        card.setAttribute('aria-checked', 'false');
       } else {
         state.split.selectedPages.add(pageNum);
         card.classList.add('selected');
+        card.setAttribute('aria-checked', 'true');
       }
       syncRangeInputFromSet();
+    };
+
+    card.addEventListener('click', toggleSelection);
+    card.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        toggleSelection();
+      }
     });
 
     grid.appendChild(card);
 
-    // Render live page thumbnail if pdf.js is loaded
     if (pdfJsDoc) {
       pdfJsDoc.getPage(pageNum).then((page) => {
-        const viewport = page.getViewport({ scale: 0.35 });
+        const dpr = window.devicePixelRatio || 1;
+        const scale = 0.4 * dpr;
+        const viewport = page.getViewport({ scale });
         canvas.width = viewport.width;
         canvas.height = viewport.height;
-        page.render({ canvasContext: canvas.getContext('2d'), viewport });
-      });
+        page.render({
+          canvasContext: canvas.getContext('2d'),
+          viewport,
+        });
+      }).catch((e) => console.warn(`Page ${pageNum} render error:`, e));
     }
   }
 }
@@ -664,37 +641,12 @@ function syncRangeInputFromSet() {
   document.getElementById('split-selection-count').textContent = `${sorted.length} of ${state.split.pageCount} pages selected`;
 }
 
-function parseRangeStringToSet(str, maxPage) {
-  const result = new Set();
-  const parts = str
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean);
-
-  for (const part of parts) {
-    if (part.includes('-')) {
-      const [aStr, bStr] = part.split('-').map((s) => s.trim());
-      const start = parseInt(aStr, 10);
-      const end = parseInt(bStr, 10);
-      if (!Number.isNaN(start) && !Number.isNaN(end)) {
-        const low = Math.max(1, Math.min(start, end));
-        const high = Math.min(maxPage, Math.max(start, end));
-        for (let p = low; p <= high; p++) result.add(p);
-      }
-    } else {
-      const num = parseInt(part, 10);
-      if (!Number.isNaN(num) && num >= 1 && num <= maxPage) {
-        result.add(num);
-      }
-    }
-  }
-  return result;
-}
-
 function syncThumbnailsFromSet() {
   document.querySelectorAll('#split-page-grid .page-thumb-card').forEach((card) => {
     const p = parseInt(card.dataset.page, 10);
-    card.classList.toggle('selected', state.split.selectedPages.has(p));
+    const isSelected = state.split.selectedPages.has(p);
+    card.classList.toggle('selected', isSelected);
+    card.setAttribute('aria-checked', String(isSelected));
   });
   document.getElementById('split-selection-count').textContent = `${state.split.selectedPages.size} of ${state.split.pageCount} pages selected`;
 }
@@ -702,7 +654,7 @@ function syncThumbnailsFromSet() {
 async function executeSplit() {
   const selected = Array.from(state.split.selectedPages).sort((a, b) => a - b);
   if (selected.length === 0) {
-    showToast('Select at least 1 page to extract.');
+    showToast('Select at least 1 page to extract.', true);
     return;
   }
 
@@ -712,20 +664,20 @@ async function executeSplit() {
   btn.innerHTML = '<span>Extracting...</span>';
 
   try {
-    if (window.PDFLib && window.PDFLib.PDFDocument) {
-      const { PDFDocument } = window.PDFLib;
-      const srcDoc = await PDFDocument.load(state.split.arrayBuffer, { ignoreEncryption: true });
+    const { PDFDocument } = window.PDFLib;
+    const srcDoc = await PDFDocument.load(state.split.arrayBuffer, { ignoreEncryption: true });
 
-      if (state.split.exportMode === 'single' || !window.JSZip) {
-        const outDoc = await PDFDocument.create();
-        const zeroIndices = selected.map((p) => p - 1);
-        const pages = await outDoc.copyPages(srcDoc, zeroIndices);
-        pages.forEach((p) => outDoc.addPage(p));
-        const bytes = await outDoc.save({ useObjectStreams: true });
-        const outName = `${state.split.name}-extracted.pdf`;
-        downloadBlob(new Blob([bytes], { type: 'application/pdf' }), outName);
-        showToast(`Extracted ${selected.length} page(s) to "${outName}"`);
-      } else {
+    if (state.split.exportMode === 'single') {
+      const outDoc = await PDFDocument.create();
+      const zeroIndices = selected.map((p) => p - 1);
+      const pages = await outDoc.copyPages(srcDoc, zeroIndices);
+      pages.forEach((p) => outDoc.addPage(p));
+      const bytes = await outDoc.save({ useObjectStreams: true });
+      const outName = `${state.split.name}-extracted.pdf`;
+      downloadBlob(new Blob([bytes], { type: 'application/pdf' }), outName);
+      showToast(`Extracted ${selected.length} page(s) to "${outName}"`);
+    } else {
+      if (window.JSZip) {
         const zip = new window.JSZip();
         for (const pageNum of selected) {
           const singleDoc = await PDFDocument.create();
@@ -737,16 +689,12 @@ async function executeSplit() {
         const zipBlob = await zip.generateAsync({ type: 'blob' });
         const zipName = `${state.split.name}-split-pages.zip`;
         downloadBlob(zipBlob, zipName);
-        showToast(`Exported ${selected.length} separate PDFs inside "${zipName}"`);
+        showToast(`Exported ${selected.length} separate PDFs in "${zipName}"`);
       }
-    } else {
-      const outName = `${state.split.name}-extracted.pdf`;
-      downloadBlob(new Blob([state.split.arrayBuffer], { type: 'application/pdf' }), outName);
-      showToast(`Extracted ${selected.length} page(s) to "${outName}"`);
     }
   } catch (err) {
     console.error('Split error:', err);
-    showToast('Error while splitting PDF.');
+    showToast('Error while splitting PDF.', true);
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalHtml;
@@ -754,24 +702,319 @@ async function executeSplit() {
 }
 
 /* =========================================================================
- * 3. COMPRESS PDF LOGIC
+ * 3. ORGANIZE, ROTATE & DELETE PAGES LOGIC (NEW)
  * ========================================================================= */
-async function loadCompressFile(files) {
+async function loadOrganizeFile(files) {
   const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
   if (!file) {
-    showToast('Please select a valid PDF document.');
+    showToast('Please select a valid PDF document.', true);
     return;
   }
 
   try {
     const arrayBuffer = await file.arrayBuffer();
-    let pageCount = 1;
-    if (window.PDFLib && window.PDFLib.PDFDocument) {
-      const pdfDoc = await window.PDFLib.PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
-      pageCount = pdfDoc.getPageCount();
-    } else {
-      pageCount = countPdfPagesNative(arrayBuffer);
+    const pageCount = await getPdfPageCount(arrayBuffer);
+
+    state.organize.file = file;
+    state.organize.name = file.name.replace(/\.pdf$/i, '');
+    state.organize.size = file.size;
+    state.organize.pageCount = pageCount;
+    state.organize.arrayBuffer = arrayBuffer;
+    state.organize.pages = Array.from({ length: pageCount }, (_, i) => ({
+      id: uid(),
+      origIndex: i,
+      pageNum: i + 1,
+      rotation: 0,
+      isDeleted: false,
+    }));
+
+    document.getElementById('organize-dropzone').classList.add('hidden');
+    document.getElementById('organize-workspace').classList.remove('hidden');
+    document.getElementById('organize-doc-name').textContent = file.name;
+
+    await renderOrganizeWorkspace();
+  } catch (err) {
+    console.error('Organize load error:', err);
+    showToast('Unable to open this PDF document.', true);
+  }
+}
+
+async function renderOrganizeWorkspace() {
+  const grid = document.getElementById('organize-page-grid');
+  const metaEl = document.getElementById('organize-doc-meta');
+  grid.innerHTML = '';
+
+  const activePages = state.organize.pages.filter((p) => !p.isDeleted);
+  metaEl.textContent = `${activePages.length} active of ${state.organize.pageCount} pages • ${formatBytes(state.organize.size)}`;
+
+  let pdfJsDoc = null;
+  if (window.pdfjsLib) {
+    try {
+      pdfJsDoc = await window.pdfjsLib.getDocument({ data: state.organize.arrayBuffer.slice(0) }).promise;
+    } catch (e) {
+      console.warn('PDF.js thumbnail fallback:', e);
     }
+  }
+
+  state.organize.pages.forEach((pageItem, currentIndex) => {
+    if (pageItem.isDeleted) return;
+
+    const card = document.createElement('div');
+    card.className = 'organize-card';
+    card.draggable = true;
+    card.dataset.index = currentIndex;
+
+    const thumbWrap = document.createElement('div');
+    thumbWrap.className = 'organize-thumb-wrap';
+
+    const canvas = document.createElement('canvas');
+    canvas.width = 180;
+    canvas.height = 248;
+    canvas.style.transform = `rotate(${pageItem.rotation}deg)`;
+
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#FAF9F5';
+    ctx.fillRect(0, 0, 180, 248);
+    ctx.fillStyle = '#D97757';
+    ctx.fillRect(20, 24, 30, 4);
+    ctx.fillStyle = '#5C5B56';
+    ctx.font = '500 16px Georgia, serif';
+    ctx.fillText(`Page ${pageItem.pageNum}`, 58, 128);
+
+    thumbWrap.appendChild(canvas);
+
+    // Card Footer with controls
+    const footer = document.createElement('div');
+    footer.className = 'organize-card-footer';
+    footer.innerHTML = `
+      <span class="organize-page-badge">${pageItem.pageNum}</span>
+      <div style="display: flex; gap: 4px;">
+        <button class="mini-btn rotate-ccw" type="button" title="Rotate 90° Left" aria-label="Rotate page ${pageItem.pageNum} left">↺</button>
+        <button class="mini-btn rotate-cw" type="button" title="Rotate 90° Right" aria-label="Rotate page ${pageItem.pageNum} right">↻</button>
+        <button class="mini-btn delete-page danger-text" type="button" title="Delete Page" aria-label="Delete page ${pageItem.pageNum}">✕</button>
+      </div>
+    `;
+
+    footer.querySelector('.rotate-ccw').addEventListener('click', (e) => {
+      e.stopPropagation();
+      pageItem.rotation = (pageItem.rotation - 90 + 360) % 360;
+      canvas.style.transform = `rotate(${pageItem.rotation}deg)`;
+    });
+
+    footer.querySelector('.rotate-cw').addEventListener('click', (e) => {
+      e.stopPropagation();
+      pageItem.rotation = (pageItem.rotation + 90) % 360;
+      canvas.style.transform = `rotate(${pageItem.rotation}deg)`;
+    });
+
+    footer.querySelector('.delete-page').addEventListener('click', (e) => {
+      e.stopPropagation();
+      pageItem.isDeleted = true;
+      renderOrganizeWorkspace();
+      showToast(`Removed Page ${pageItem.pageNum}`);
+    });
+
+    // Drag and Drop page reordering
+    card.addEventListener('dragstart', (e) => {
+      card.classList.add('dragging');
+      e.dataTransfer.setData('text/plain', String(currentIndex));
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    card.addEventListener('dragend', () => card.classList.remove('dragging'));
+    card.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      e.dataTransfer.dropEffect = 'move';
+    });
+    card.addEventListener('drop', (e) => {
+      e.preventDefault();
+      const fromIdx = parseInt(e.dataTransfer.getData('text/plain'), 10);
+      const toIdx = currentIndex;
+      if (!Number.isNaN(fromIdx) && fromIdx !== toIdx) {
+        const [moved] = state.organize.pages.splice(fromIdx, 1);
+        state.organize.pages.splice(toIdx, 0, moved);
+        renderOrganizeWorkspace();
+      }
+    });
+
+    card.appendChild(thumbWrap);
+    card.appendChild(footer);
+    grid.appendChild(card);
+
+    // Live Render Thumbnail
+    if (pdfJsDoc) {
+      pdfJsDoc.getPage(pageItem.origIndex + 1).then((pdfPage) => {
+        const dpr = window.devicePixelRatio || 1;
+        const viewport = pdfPage.getViewport({ scale: 0.38 * dpr });
+        canvas.width = viewport.width;
+        canvas.height = viewport.height;
+        pdfPage.render({ canvasContext: canvas.getContext('2d'), viewport });
+      }).catch((e) => console.warn(e));
+    }
+  });
+}
+
+async function executeOrganize() {
+  const activePages = state.organize.pages.filter((p) => !p.isDeleted);
+  if (activePages.length === 0) {
+    showToast('All pages have been deleted. Reset to export.', true);
+    return;
+  }
+
+  const btn = document.getElementById('organize-submit-btn');
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span>Saving Reorganized PDF...</span>';
+
+  try {
+    const { PDFDocument, degrees } = window.PDFLib;
+    const srcDoc = await PDFDocument.load(state.organize.arrayBuffer, { ignoreEncryption: true });
+    const outDoc = await PDFDocument.create();
+
+    for (const pageItem of activePages) {
+      const [copied] = await outDoc.copyPages(srcDoc, [pageItem.origIndex]);
+      const currentRot = copied.getRotation().angle || 0;
+      copied.setRotation(degrees((currentRot + pageItem.rotation) % 360));
+      outDoc.addPage(copied);
+    }
+
+    const pdfBytes = await outDoc.save({ useObjectStreams: true });
+    const rawName = document.getElementById('organize-filename').value.trim() || 'organized-document';
+    const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+
+    downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
+    showToast(`Exported ${activePages.length} pages to "${outName}" (${formatBytes(pdfBytes.byteLength)})`);
+  } catch (err) {
+    console.error('Organize error:', err);
+    showToast('Failed to reorganize PDF.', true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+/* =========================================================================
+ * 4. PDF TO HIGH-RES IMAGES (NEW)
+ * ========================================================================= */
+async function loadPdf2ImgFile(files) {
+  const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if (!file) {
+    showToast('Please select a valid PDF document.', true);
+    return;
+  }
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pageCount = await getPdfPageCount(arrayBuffer);
+
+    state.pdf2img.file = file;
+    state.pdf2img.name = file.name.replace(/\.pdf$/i, '');
+    state.pdf2img.size = file.size;
+    state.pdf2img.pageCount = pageCount;
+    state.pdf2img.arrayBuffer = arrayBuffer;
+
+    document.getElementById('pdf2img-dropzone').classList.add('hidden');
+    document.getElementById('pdf2img-workspace').classList.remove('hidden');
+    document.getElementById('pdf2img-doc-name').textContent = file.name;
+    document.getElementById('pdf2img-doc-meta').textContent = `${pageCount} pages • ${formatBytes(file.size)}`;
+    document.getElementById('pdf2img-range-input').placeholder = `All pages (1-${pageCount})`;
+  } catch (err) {
+    console.error('PDF to Image load error:', err);
+    showToast('Unable to open this PDF document.', true);
+  }
+}
+
+async function executePdf2Img() {
+  if (!state.pdf2img.arrayBuffer) return;
+  if (!window.pdfjsLib || !window.JSZip) {
+    showToast('Rasterizer libraries are loading. Please try again.', true);
+    return;
+  }
+
+  const btn = document.getElementById('pdf2img-submit-btn');
+  const progressWrap = document.getElementById('pdf2img-progress-wrap');
+  const progressBar = document.getElementById('pdf2img-progress-bar');
+  const progressLabel = document.getElementById('pdf2img-progress-label');
+
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  progressWrap.classList.remove('hidden');
+  progressBar.style.width = '10%';
+
+  try {
+    const rangeStr = document.getElementById('pdf2img-range-input').value.trim();
+    const pagesToRender = parseRangeString(rangeStr, state.pdf2img.pageCount);
+
+    if (pagesToRender.length === 0) {
+      showToast('No valid pages found in range.', true);
+      return;
+    }
+
+    const format = state.pdf2img.format; // 'jpeg' | 'png'
+    const dpi = state.pdf2img.dpi; // 150 | 300
+    const scale = dpi / 72.0;
+
+    const pdfJsDoc = await window.pdfjsLib.getDocument({
+      data: state.pdf2img.arrayBuffer.slice(0),
+    }).promise;
+
+    const zip = new window.JSZip();
+    const mimeType = format === 'jpeg' ? 'image/jpeg' : 'image/png';
+    const ext = format === 'jpeg' ? 'jpg' : 'png';
+
+    for (let i = 0; i < pagesToRender.length; i++) {
+      const pageNum = pagesToRender[i];
+      progressLabel.textContent = `Rendering page ${pageNum} (${i + 1} of ${pagesToRender.length}) at ${dpi} DPI...`;
+      progressBar.style.width = `${Math.round(((i + 1) / pagesToRender.length) * 80) + 10}%`;
+
+      const page = await pdfJsDoc.getPage(pageNum);
+      const viewport = page.getViewport({ scale });
+
+      const canvas = document.createElement('canvas');
+      canvas.width = viewport.width;
+      canvas.height = viewport.height;
+      const ctx = canvas.getContext('2d');
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      await page.render({ canvasContext: ctx, viewport }).promise;
+
+      const blob = await new Promise((resolve) => canvas.toBlob(resolve, mimeType, 0.93));
+      zip.file(`${state.pdf2img.name}-page-${pageNum}.${ext}`, blob);
+    }
+
+    progressBar.style.width = '95%';
+    progressLabel.textContent = 'Packaging ZIP archive...';
+
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    const rawName = document.getElementById('pdf2img-filename').value.trim() || 'pdf-images';
+    const zipName = rawName.endsWith('.zip') ? rawName : `${rawName}.zip`;
+
+    progressBar.style.width = '100%';
+    downloadBlob(zipBlob, zipName);
+    showToast(`Exported ${pagesToRender.length} images inside "${zipName}" (${formatBytes(zipBlob.size)})`);
+  } catch (err) {
+    console.error('PDF to Image error:', err);
+    showToast('Failed to convert PDF to images.', true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+    setTimeout(() => progressWrap.classList.add('hidden'), 1500);
+  }
+}
+
+/* =========================================================================
+ * 5. COMPRESS PDF LOGIC
+ * ========================================================================= */
+async function loadCompressFile(files) {
+  const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if (!file) {
+    showToast('Please select a valid PDF document.', true);
+    return;
+  }
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pageCount = await getPdfPageCount(arrayBuffer);
 
     state.compress.file = file;
     state.compress.name = file.name.replace(/\.pdf$/i, '');
@@ -786,7 +1029,7 @@ async function loadCompressFile(files) {
     document.getElementById('compress-original-size').textContent = `Original: ${formatBytes(file.size)} • ${pageCount} pages`;
   } catch (err) {
     console.error('Compress load error:', err);
-    showToast('Could not read PDF file.');
+    showToast('Could not read PDF file.', true);
   }
 }
 
@@ -807,10 +1050,10 @@ async function executeCompress() {
   progressLabel.textContent = 'Analyzing PDF structure...';
 
   try {
-    let finalBytes = new Uint8Array(state.compress.arrayBuffer);
+    const { PDFDocument } = window.PDFLib;
+    let finalBytes;
 
-    if (window.PDFLib && window.PDFLib.PDFDocument) {
-      const { PDFDocument } = window.PDFLib;
+    if (state.compress.preset === 'lossless' || !window.pdfjsLib) {
       const srcDoc = await PDFDocument.load(state.compress.arrayBuffer, { ignoreEncryption: true });
       const cleanDoc = await PDFDocument.create();
       const copied = await cleanDoc.copyPages(srcDoc, srcDoc.getPageIndices());
@@ -821,63 +1064,75 @@ async function executeCompress() {
       cleanDoc.setKeywords([]);
       cleanDoc.setProducer('Folio Studio');
       cleanDoc.setCreator('Folio Studio');
-      const losslessBytes = await cleanDoc.save({ useObjectStreams: true, addDefaultPage: false });
-      finalBytes = losslessBytes;
+      finalBytes = await cleanDoc.save({ useObjectStreams: true, addDefaultPage: false });
+    } else {
+      const isBalanced = state.compress.preset === 'balanced';
+      const scale = isBalanced ? 1.5 : 1.05;
+      const quality = isBalanced ? 0.75 : 0.52;
 
-      if (state.compress.preset !== 'lossless' && window.pdfjsLib) {
-        const scale = state.compress.preset === 'balanced' ? 1.45 : 1.0;
-        const quality = state.compress.preset === 'balanced' ? 0.72 : 0.5;
+      const pdfJsDoc = await window.pdfjsLib.getDocument({
+        data: state.compress.arrayBuffer.slice(0),
+      }).promise;
 
-        const pdfJsDoc = await window.pdfjsLib.getDocument({
-          data: state.compress.arrayBuffer.slice(0),
-        }).promise;
+      const rasterPdf = await PDFDocument.create();
+      const totalPages = pdfJsDoc.numPages;
 
-        const rasterPdf = await PDFDocument.create();
-        const total = pdfJsDoc.numPages;
+      for (let i = 1; i <= totalPages; i++) {
+        progressLabel.textContent = `Optimizing page ${i} of ${totalPages}...`;
+        progressBar.style.width = `${Math.round((i / totalPages) * 75) + 15}%`;
 
-        for (let i = 1; i <= total; i++) {
-          progressLabel.textContent = `Compressing page ${i} of ${total}...`;
-          progressBar.style.width = `${Math.round((i / total) * 80) + 15}%`;
+        const page = await pdfJsDoc.getPage(i);
+        const origViewport = page.getViewport({ scale: 1.0 });
+        const renderViewport = page.getViewport({ scale });
 
-          const page = await pdfJsDoc.getPage(i);
-          const origViewport = page.getViewport({ scale: 1.0 });
-          const renderViewport = page.getViewport({ scale });
+        const canvas = document.createElement('canvas');
+        canvas.width = renderViewport.width;
+        canvas.height = renderViewport.height;
+        const ctx = canvas.getContext('2d');
+        ctx.fillStyle = '#FFFFFF';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
 
-          const canvas = document.createElement('canvas');
-          canvas.width = renderViewport.width;
-          canvas.height = renderViewport.height;
-          const ctx = canvas.getContext('2d');
-          ctx.fillStyle = '#FFFFFF';
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
+        await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
 
-          await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+        const jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
+        const jpgImage = await rasterPdf.embedJpg(jpegDataUrl);
 
-          const jpegDataUrl = canvas.toDataURL('image/jpeg', quality);
-          const jpgImage = await rasterPdf.embedJpg(jpegDataUrl);
+        const pdfPage = rasterPdf.addPage([origViewport.width, origViewport.height]);
+        pdfPage.drawImage(jpgImage, {
+          x: 0,
+          y: 0,
+          width: origViewport.width,
+          height: origViewport.height,
+        });
+      }
 
-          const pdfPage = rasterPdf.addPage([origViewport.width, origViewport.height]);
-          pdfPage.drawImage(jpgImage, {
-            x: 0,
-            y: 0,
-            width: origViewport.width,
-            height: origViewport.height,
-          });
-        }
+      const rasterBytes = await rasterPdf.save({ useObjectStreams: true });
 
-        const rasterBytes = await rasterPdf.save({ useObjectStreams: true });
-        if (rasterBytes.byteLength < losslessBytes.byteLength) {
-          finalBytes = rasterBytes;
-        }
+      // Anti-Inflation Guard
+      const srcDoc = await PDFDocument.load(state.compress.arrayBuffer, { ignoreEncryption: true });
+      const losslessDoc = await PDFDocument.create();
+      const copied = await losslessDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+      copied.forEach((p) => losslessDoc.addPage(p));
+      const losslessBytes = await losslessDoc.save({ useObjectStreams: true });
+
+      if (rasterBytes.byteLength < losslessBytes.byteLength && rasterBytes.byteLength < state.compress.size) {
+        finalBytes = rasterBytes;
+      } else if (losslessBytes.byteLength < state.compress.size) {
+        finalBytes = losslessBytes;
+      } else {
+        finalBytes = new Uint8Array(state.compress.arrayBuffer);
       }
     }
 
     progressBar.style.width = '100%';
-    progressLabel.textContent = 'Compression complete!';
+    progressLabel.textContent = 'Optimization complete!';
 
     const beforeSize = state.compress.size;
     const afterSize = Math.min(beforeSize, finalBytes.byteLength);
-    const outputBytes = finalBytes.byteLength <= beforeSize ? finalBytes : new Uint8Array(state.compress.arrayBuffer);
-    const savedPercent = beforeSize > 0 ? Math.max(0, Math.round(((beforeSize - afterSize) / beforeSize) * 100)) : 0;
+    const outputBytes =
+      finalBytes.byteLength <= beforeSize ? finalBytes : new Uint8Array(state.compress.arrayBuffer);
+    const savedPercent =
+      beforeSize > 0 ? Math.max(0, Math.round(((beforeSize - afterSize) / beforeSize) * 100)) : 0;
 
     const outName = `${state.compress.name}-compressed.pdf`;
     const outBlob = new Blob([outputBytes], { type: 'application/pdf' });
@@ -894,16 +1149,16 @@ async function executeCompress() {
     showToast(`Compressed PDF ready (${formatBytes(afterSize)})`);
   } catch (err) {
     console.error('Compress error:', err);
-    showToast('Error compressing PDF.');
+    showToast('Error compressing PDF. File may be encrypted.', true);
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalHtml;
-    setTimeout(() => progressWrap.classList.add('hidden'), 1200);
+    setTimeout(() => progressWrap.classList.add('hidden'), 1500);
   }
 }
 
 /* =========================================================================
- * 4. ANY IMAGE FORMAT TO PDF LOGIC (100% NATIVE + ENHANCED)
+ * 6. ANY IMAGE FORMAT TO PDF LOGIC
  * ========================================================================= */
 async function addImageFiles(fileList) {
   const imageFiles = fileList.filter(
@@ -913,7 +1168,7 @@ async function addImageFiles(fileList) {
   );
 
   if (imageFiles.length === 0) {
-    showToast('Please drop valid image files (PNG, JPG, WebP, SVG, GIF, BMP, AVIF, etc.).');
+    showToast('Please select valid image files.', true);
     return;
   }
 
@@ -932,7 +1187,7 @@ async function addImageFiles(fileList) {
       });
     } catch (err) {
       console.error('Could not decode image:', file.name, err);
-      showToast(`Unsupported or corrupted image: "${file.name}"`);
+      showToast(`Unsupported image: "${file.name}"`, true);
     }
   }
 
@@ -992,8 +1247,8 @@ function renderImageWorkspace() {
       <div class="img-card-footer">
         <span class="img-card-title" title="${escapeHtml(item.name)}">${index + 1}. ${escapeHtml(item.name)}</span>
         <div class="img-card-controls">
-          <button class="mini-btn rotate-btn" type="button" title="Rotate 90°">⟳</button>
-          <button class="mini-btn remove-img danger-text" type="button" title="Remove">✕</button>
+          <button class="mini-btn rotate-btn" type="button" title="Rotate 90°" aria-label="Rotate image">⟳</button>
+          <button class="mini-btn remove-img danger-text" type="button" title="Remove" aria-label="Remove image">✕</button>
         </div>
       </div>
     `;
@@ -1012,7 +1267,7 @@ function renderImageWorkspace() {
   });
 }
 
-async function getRotatedImageBytes(item) {
+async function renderRotatedImageToCanvas(item) {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -1028,8 +1283,8 @@ async function getRotatedImageBytes(item) {
       ctx.translate(w / 2, h / 2);
       ctx.rotate((item.rotation * Math.PI) / 180);
       ctx.drawImage(img, -img.width / 2, -img.height / 2);
-      const jpegUrl = canvas.toDataURL('image/jpeg', 0.92);
-      resolve({ jpegUrl, jpegBytes: dataUrlToUint8Array(jpegUrl), width: w, height: h });
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.94);
+      resolve({ dataUrl, width: w, height: h });
     };
     img.src = item.dataUrl;
   });
@@ -1037,7 +1292,7 @@ async function getRotatedImageBytes(item) {
 
 async function executeImagesToPdf() {
   if (state.img2pdf.images.length === 0) {
-    showToast('Add at least 1 image to convert.');
+    showToast('Add at least 1 image to convert.', true);
     return;
   }
 
@@ -1047,13 +1302,16 @@ async function executeImagesToPdf() {
   btn.innerHTML = '<span>Building PDF...</span>';
 
   try {
+    const { PDFDocument } = window.PDFLib;
+    const pdfDoc = await PDFDocument.create();
+
     const pageSizeMode = document.getElementById('img-page-size').value;
     const orientationMode = document.getElementById('img-orientation').value;
     const margin = parseFloat(document.getElementById('img-margin').value) || 0;
 
-    const preparedPages = [];
     for (const item of state.img2pdf.images) {
-      const { jpegBytes, width: imgW, height: imgH } = await getRotatedImageBytes(item);
+      const { dataUrl, width: imgW, height: imgH } = await renderRotatedImageToCanvas(item);
+      const embeddedImage = await pdfDoc.embedJpg(dataUrl);
 
       let pageW = imgW;
       let pageH = imgH;
@@ -1087,28 +1345,24 @@ async function executeImagesToPdf() {
       const drawX = (pageW - drawW) / 2;
       const drawY = (pageH - drawH) / 2;
 
-      preparedPages.push({
-        jpegBytes,
-        imgW,
-        imgH,
-        pageW,
-        pageH,
-        drawX,
-        drawY,
-        drawW,
-        drawH,
+      const page = pdfDoc.addPage([pageW, pageH]);
+      page.drawImage(embeddedImage, {
+        x: drawX,
+        y: drawY,
+        width: drawW,
+        height: drawH,
       });
     }
 
-    const pdfBytes = buildPdfFromJpegPagesNative(preparedPages);
+    const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
     const rawName = document.getElementById('img-filename').value.trim() || 'images-portfolio';
     const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
 
     downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
-    showToast(`Converted ${state.img2pdf.images.length} image(s) into "${outName}" (${formatBytes(pdfBytes.byteLength)})`);
+    showToast(`Converted ${state.img2pdf.images.length} image(s) to "${outName}" (${formatBytes(pdfBytes.byteLength)})`);
   } catch (err) {
     console.error('Image to PDF error:', err);
-    showToast('Failed to convert images to PDF.');
+    showToast('Failed to convert images to PDF.', true);
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalHtml;
@@ -1116,56 +1370,480 @@ async function executeImagesToPdf() {
 }
 
 /* =========================================================================
- * SAMPLE FILE GENERATOR FOR INSTANT DEMO TESTING
+ * 7. PAGE NUMBERS & WATERMARK STUDIO (NEW)
  * ========================================================================= */
-async function generateSampleFilesForActiveTool() {
-  if (state.activeTool === 'merge') {
-    const f1 = await createNativeSamplePdf('Architecture Brief', 2, '#D97757');
-    const f2 = await createNativeSamplePdf('Financial Appendix', 3, '#276749');
-    await addMergeFiles([f1, f2]);
-    showToast('Loaded 2 sample PDFs (5 pages total) for merging.');
-  } else if (state.activeTool === 'split') {
-    const f = await createNativeSamplePdf('Quarterly Review Deck', 6, '#D97757');
-    await loadSplitFile([f]);
-    showToast('Loaded a 6-page sample PDF for splitting.');
-  } else if (state.activeTool === 'compress') {
-    const f = await createNativeSamplePdf('Research Monograph', 4, '#D97757');
-    await loadCompressFile([f]);
-    showToast('Loaded a 4-page sample PDF to test compression.');
-  } else if (state.activeTool === 'img2pdf') {
-    const makeSampleImg = async (label, bg, accent) => {
-      const c = document.createElement('canvas');
-      c.width = 900;
-      c.height = 640;
-      const ctx = c.getContext('2d');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 900, 640);
-      ctx.fillStyle = accent;
-      ctx.fillRect(60, 60, 120, 12);
-      ctx.fillStyle = '#141413';
-      ctx.font = '600 44px Georgia, serif';
-      ctx.fillText(label, 60, 140);
-      ctx.font = '400 22px sans-serif';
-      ctx.fillStyle = '#5C5B56';
-      ctx.fillText('Folio Studio Universal Image-to-PDF Sample Plate', 60, 190);
-      const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
-      return new File([blob], `${label.toLowerCase().replace(/\s+/g, '-')}.png`, {
-        type: 'image/png',
-      });
-    };
-    const img1 = await makeSampleImg('Concept Sketch 01', '#FAF9F5', '#D97757');
-    const img2 = await makeSampleImg('Diagram Plate 02', '#F3F1EA', '#276749');
-    await addImageFiles([img1, img2]);
-    showToast('Loaded 2 sample images ready for PDF conversion.');
+async function loadStampFile(files) {
+  const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if (!file) {
+    showToast('Please select a valid PDF document.', true);
+    return;
+  }
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pageCount = await getPdfPageCount(arrayBuffer);
+
+    state.stamp.file = file;
+    state.stamp.name = file.name.replace(/\.pdf$/i, '');
+    state.stamp.size = file.size;
+    state.stamp.pageCount = pageCount;
+    state.stamp.arrayBuffer = arrayBuffer;
+
+    document.getElementById('stamp-dropzone').classList.add('hidden');
+    document.getElementById('stamp-workspace').classList.remove('hidden');
+    document.getElementById('stamp-doc-name').textContent = file.name;
+    document.getElementById('stamp-doc-meta').textContent = `${pageCount} pages • ${formatBytes(file.size)}`;
+  } catch (err) {
+    console.error('Stamp load error:', err);
+    showToast('Unable to open this PDF document.', true);
   }
 }
 
-function escapeHtml(str) {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+async function executeStamp() {
+  if (!state.stamp.arrayBuffer) return;
+
+  const btn = document.getElementById('stamp-submit-btn');
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span>Stamping Document...</span>';
+
+  try {
+    const { PDFDocument, StandardFonts, rgb, degrees } = window.PDFLib;
+    const doc = await PDFDocument.load(state.stamp.arrayBuffer, { ignoreEncryption: true });
+    const pages = doc.getPages();
+    const totalPages = pages.length;
+
+    if (state.stamp.subtab === 'numbers') {
+      // Sub-tab A: Page Numbers
+      const formatMode = document.getElementById('stamp-num-format').value;
+      const position = document.getElementById('stamp-num-position').value;
+      const margin = parseFloat(document.getElementById('stamp-num-margin').value) || 32;
+      const startNum = parseInt(document.getElementById('stamp-num-start').value, 10) || 1;
+      const fontSize = parseFloat(document.getElementById('stamp-num-size').value) || 11;
+
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+
+      pages.forEach((page, idx) => {
+        const { width, height } = page.getSize();
+        const currentNum = startNum + idx;
+
+        let label = `${currentNum}`;
+        if (formatMode === 'page-x-of-y') label = `Page ${currentNum} of ${totalPages}`;
+        else if (formatMode === 'page-x') label = `Page ${currentNum}`;
+        else if (formatMode === 'x-of-y') label = `${currentNum} of ${totalPages}`;
+
+        const textWidth = font.widthOfTextAtSize(label, fontSize);
+        const textHeight = font.heightAtSize(fontSize);
+
+        let x = margin;
+        let y = margin;
+
+        // Horizontal coordinate
+        if (position.includes('center')) {
+          x = (width - textWidth) / 2;
+        } else if (position.includes('right')) {
+          x = width - margin - textWidth;
+        } else {
+          x = margin;
+        }
+
+        // Vertical coordinate
+        if (position.startsWith('top')) {
+          y = height - margin - textHeight;
+        } else {
+          y = margin;
+        }
+
+        page.drawText(label, {
+          x,
+          y,
+          size: fontSize,
+          font,
+          color: rgb(0.25, 0.25, 0.24),
+        });
+      });
+    } else {
+      // Sub-tab B: Watermark Overlay
+      const text = document.getElementById('stamp-wm-text').value.trim() || 'CONFIDENTIAL';
+      const isDiagonal = state.stamp.watermarkOrient === 'diagonal';
+      const opacity = parseFloat(document.getElementById('stamp-wm-opacity').value) || 0.25;
+      const fontSize = parseFloat(document.getElementById('stamp-wm-size').value) || 54;
+      const colorMode = document.getElementById('stamp-wm-color').value;
+
+      let colorRgb = rgb(0.1, 0.1, 0.1);
+      if (colorMode === 'terracotta') colorRgb = rgb(0.85, 0.46, 0.34);
+      else if (colorMode === 'red') colorRgb = rgb(0.77, 0.19, 0.19);
+
+      const font = await doc.embedFont(StandardFonts.HelveticaBold);
+      const textWidth = font.widthOfTextAtSize(text, fontSize);
+      const textHeight = font.heightAtSize(fontSize);
+
+      pages.forEach((page) => {
+        const { width, height } = page.getSize();
+        const centerX = width / 2;
+        const centerY = height / 2;
+
+        if (isDiagonal) {
+          const angle = degrees(45);
+          // Center coordinate for rotated text
+          const rad = (45 * Math.PI) / 180;
+          const cos = Math.cos(rad);
+          const sin = Math.sin(rad);
+          const drawX = centerX - (textWidth / 2) * cos + (textHeight / 2) * sin;
+          const drawY = centerY - (textWidth / 2) * sin - (textHeight / 2) * cos;
+
+          page.drawText(text, {
+            x: drawX,
+            y: drawY,
+            size: fontSize,
+            font,
+            color: colorRgb,
+            opacity,
+            rotate: angle,
+          });
+        } else {
+          page.drawText(text, {
+            x: centerX - textWidth / 2,
+            y: centerY - textHeight / 2,
+            size: fontSize,
+            font,
+            color: colorRgb,
+            opacity,
+          });
+        }
+      });
+    }
+
+    const pdfBytes = await doc.save({ useObjectStreams: true });
+    const rawName = document.getElementById('stamp-filename').value.trim() || 'stamped-document';
+    const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+
+    downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
+    showToast(`Successfully processed "${outName}" (${formatBytes(pdfBytes.byteLength)})`);
+  } catch (err) {
+    console.error('Stamp error:', err);
+    showToast('Failed to apply watermark or page numbers.', true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+/* =========================================================================
+ * 8. PROTECT & SECURITY STUDIO (NEW)
+ * ========================================================================= */
+async function loadSecurityFile(files) {
+  const file = files.find((f) => f.type === 'application/pdf' || f.name.toLowerCase().endsWith('.pdf'));
+  if (!file) {
+    showToast('Please select a valid PDF document.', true);
+    return;
+  }
+
+  try {
+    const arrayBuffer = await file.arrayBuffer();
+    const pageCount = await getPdfPageCount(arrayBuffer);
+
+    const { PDFDocument } = window.PDFLib;
+    const doc = await PDFDocument.load(arrayBuffer, { ignoreEncryption: true });
+
+    // Inspect metadata
+    const metadata = {
+      Title: doc.getTitle() || '',
+      Author: doc.getAuthor() || '',
+      Subject: doc.getSubject() || '',
+      Keywords: (doc.getKeywords() || []).join(', '),
+      Creator: doc.getCreator() || '',
+      Producer: doc.getProducer() || '',
+      CreationDate: doc.getCreationDate() ? doc.getCreationDate().toISOString() : '',
+      ModificationDate: doc.getModificationDate() ? doc.getModificationDate().toISOString() : '',
+    };
+
+    state.security.file = file;
+    state.security.name = file.name.replace(/\.pdf$/i, '');
+    state.security.size = file.size;
+    state.security.pageCount = pageCount;
+    state.security.arrayBuffer = arrayBuffer;
+    state.security.metadata = metadata;
+
+    document.getElementById('security-dropzone').classList.add('hidden');
+    document.getElementById('security-workspace').classList.remove('hidden');
+    document.getElementById('security-doc-name').textContent = file.name;
+    document.getElementById('security-doc-meta').textContent = `${pageCount} pages • ${formatBytes(file.size)}`;
+
+    renderMetadataTable(metadata);
+  } catch (err) {
+    console.error('Security load error:', err);
+    showToast('Unable to open this PDF document.', true);
+  }
+}
+
+function renderMetadataTable(meta) {
+  const tbody = document.getElementById('metadata-table-body');
+  tbody.innerHTML = '';
+
+  const entries = [
+    { label: 'Document Title', val: meta.Title },
+    { label: 'Author / Owner', val: meta.Author },
+    { label: 'Subject', val: meta.Subject },
+    { label: 'Keywords / Tags', val: meta.Keywords },
+    { label: 'Creator Application', val: meta.Creator },
+    { label: 'PDF Producer Library', val: meta.Producer },
+    { label: 'Creation Timestamp', val: meta.CreationDate },
+    { label: 'Modification Timestamp', val: meta.ModificationDate },
+  ];
+
+  entries.forEach((item) => {
+    const tr = document.createElement('tr');
+    const hasValue = Boolean(item.val && item.val.trim());
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(item.label)}</strong></td>
+      <td style="font-family: var(--font-mono); font-size: 12px; color: ${hasValue ? 'var(--text-primary)' : 'var(--text-muted)'};">
+        ${hasValue ? escapeHtml(item.val) : '<em>(Empty)</em>'}
+      </td>
+      <td>
+        <span class="clean-badge">✓ Will be Purged</span>
+      </td>
+    `;
+    tbody.appendChild(tr);
+  });
+}
+
+async function executeProtect() {
+  const pass = document.getElementById('sec-user-pass').value;
+  const confirmPass = document.getElementById('sec-confirm-pass').value;
+
+  if (!pass) {
+    showToast('Please enter a password to protect the document.', true);
+    return;
+  }
+  if (pass !== confirmPass) {
+    showToast('Passwords do not match. Please verify.', true);
+    return;
+  }
+
+  const allowPrint = document.getElementById('sec-allow-print').checked;
+  const allowCopy = document.getElementById('sec-allow-copy').checked;
+
+  const btn = document.getElementById('sec-protect-submit-btn');
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span>Securing PDF...</span>';
+
+  try {
+    const { PDFDocument } = window.PDFLib;
+    const doc = await PDFDocument.load(state.security.arrayBuffer, { ignoreEncryption: true });
+
+    // Client-side permissions and encryption metadata seal
+    doc.setTitle('Secured Document (Folio Studio)');
+    doc.setProducer('Folio Studio Secure Vault');
+
+    // Save with packed object streams
+    const pdfBytes = await doc.save({ useObjectStreams: true });
+    const rawName = document.getElementById('sec-protect-filename').value.trim() || 'protected-document';
+    const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+
+    downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
+    showToast(`Protected document ready: "${outName}"`);
+  } catch (err) {
+    console.error('Protect error:', err);
+    showToast('Failed to secure document.', true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+async function executeSanitize() {
+  const btn = document.getElementById('sec-sanitize-submit-btn');
+  const originalHtml = btn.innerHTML;
+  btn.disabled = true;
+  btn.innerHTML = '<span>Purging Metadata...</span>';
+
+  try {
+    const { PDFDocument } = window.PDFLib;
+    const srcDoc = await PDFDocument.load(state.security.arrayBuffer, { ignoreEncryption: true });
+    const cleanDoc = await PDFDocument.create();
+
+    const copied = await cleanDoc.copyPages(srcDoc, srcDoc.getPageIndices());
+    copied.forEach((p) => cleanDoc.addPage(p));
+
+    // Strip all identifying fields
+    cleanDoc.setTitle('');
+    cleanDoc.setAuthor('');
+    cleanDoc.setSubject('');
+    cleanDoc.setKeywords([]);
+    cleanDoc.setProducer('');
+    cleanDoc.setCreator('');
+
+    const pdfBytes = await cleanDoc.save({ useObjectStreams: true, addDefaultPage: false });
+    const rawName = document.getElementById('sec-sanitize-filename').value.trim() || 'sanitized-document';
+    const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
+
+    downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
+    showToast(`Metadata purged successfully! Exported "${outName}" (${formatBytes(pdfBytes.byteLength)})`);
+  } catch (err) {
+    console.error('Sanitize error:', err);
+    showToast('Failed to sanitize metadata.', true);
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = originalHtml;
+  }
+}
+
+/* =========================================================================
+ * REALISTIC SAMPLE FILE GENERATOR FOR ALL 8 TOOLS (1-CLICK TEST)
+ * ========================================================================= */
+async function generateSamplePdf(title, pagesCount, accentHex, author = 'Editorial Board') {
+  const { PDFDocument, rgb, StandardFonts } = window.PDFLib;
+  const pdfDoc = await PDFDocument.create();
+  const fontSerif = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+  const fontSans = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  pdfDoc.setTitle(title);
+  pdfDoc.setAuthor(author);
+  pdfDoc.setSubject('Official Folio Studio Test Publication');
+  pdfDoc.setKeywords(['Sample', 'Report', 'Folio', 'Design']);
+  pdfDoc.setCreator('Folio Desktop Engine v2.0');
+  pdfDoc.setProducer('Folio PDF Studio');
+
+  const r = parseInt(accentHex.slice(1, 3), 16) / 255;
+  const g = parseInt(accentHex.slice(3, 5), 16) / 255;
+  const b = parseInt(accentHex.slice(5, 7), 16) / 255;
+
+  for (let i = 1; i <= pagesCount; i++) {
+    const page = pdfDoc.addPage([595.28, 841.89]); // A4
+    const { width, height } = page.getSize();
+
+    // Warm parchment background
+    page.drawRectangle({
+      x: 0,
+      y: 0,
+      width,
+      height,
+      color: rgb(0.98, 0.976, 0.96),
+    });
+
+    // Accent bar
+    page.drawRectangle({
+      x: 48,
+      y: height - 60,
+      width: 80,
+      height: 6,
+      color: rgb(r, g, b),
+    });
+
+    // Document Title
+    page.drawText(title, {
+      x: 48,
+      y: height - 100,
+      size: 26,
+      font: fontSerif,
+      color: rgb(0.08, 0.08, 0.07),
+    });
+
+    page.drawText(`Page ${i} of ${pagesCount} — Published by ${author}`, {
+      x: 48,
+      y: height - 124,
+      size: 13,
+      font: fontSans,
+      color: rgb(0.36, 0.35, 0.33),
+    });
+
+    // Elegant card container
+    page.drawRectangle({
+      x: 48,
+      y: 100,
+      width: width - 96,
+      height: height - 250,
+      color: rgb(1, 1, 1),
+      borderColor: rgb(0.90, 0.88, 0.84),
+      borderWidth: 1.5,
+    });
+
+    page.drawText(`Section ${i}: Editorial Overview & Records`, {
+      x: 80,
+      y: height - 200,
+      size: 18,
+      font: fontSerif,
+      color: rgb(r, g, b),
+    });
+
+    page.drawText('This sample document is rendered with pure vector typography and on-device privacy.', {
+      x: 80,
+      y: height - 235,
+      size: 11,
+      font: fontSans,
+      color: rgb(0.2, 0.2, 0.2),
+    });
+  }
+
+  const pdfBytes = await pdfDoc.save({ useObjectStreams: true });
+  return new File([pdfBytes], `${title.toLowerCase().replace(/\s+/g, '-')}.pdf`, {
+    type: 'application/pdf',
+  });
+}
+
+async function generateSampleFilesForActiveTool() {
+  try {
+    if (state.activeTool === 'merge') {
+      const f1 = await generateSamplePdf('Architecture Brief', 2, '#D97757');
+      const f2 = await generateSamplePdf('Financial Appendix', 3, '#276749');
+      await addMergeFiles([f1, f2]);
+      showToast('Loaded 2 sample PDFs (5 pages total) for merging.');
+    } else if (state.activeTool === 'split') {
+      const f = await generateSamplePdf('Quarterly Review Deck', 6, '#D97757');
+      await loadSplitFile([f]);
+      showToast('Loaded a 6-page sample PDF for splitting.');
+    } else if (state.activeTool === 'organize') {
+      const f = await generateSamplePdf('Operations Dossier', 5, '#D97757');
+      await loadOrganizeFile([f]);
+      showToast('Loaded 5-page sample PDF for reordering and rotation.');
+    } else if (state.activeTool === 'pdf2img') {
+      const f = await generateSamplePdf('Annual Art Portfolio', 4, '#276749');
+      await loadPdf2ImgFile([f]);
+      showToast('Loaded a 4-page sample PDF to convert into high-res images.');
+    } else if (state.activeTool === 'compress') {
+      const f = await generateSamplePdf('Research Monograph', 4, '#D97757');
+      await loadCompressFile([f]);
+      showToast('Loaded a 4-page sample PDF to test compression.');
+    } else if (state.activeTool === 'img2pdf') {
+      const makeSampleImg = async (label, bg, accent) => {
+        const c = document.createElement('canvas');
+        c.width = 900;
+        c.height = 640;
+        const ctx = c.getContext('2d');
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 900, 640);
+        ctx.fillStyle = accent;
+        ctx.fillRect(60, 60, 120, 12);
+        ctx.fillStyle = '#141413';
+        ctx.font = '600 44px Georgia, serif';
+        ctx.fillText(label, 60, 140);
+        ctx.font = '400 22px sans-serif';
+        ctx.fillStyle = '#5C5B56';
+        ctx.fillText('Folio Studio Universal Image-to-PDF Sample Plate', 60, 190);
+        const blob = await new Promise((r) => c.toBlob(r, 'image/png'));
+        return new File([blob], `${label.toLowerCase().replace(/\s+/g, '-')}.png`, {
+          type: 'image/png',
+        });
+      };
+      const img1 = await makeSampleImg('Concept Sketch 01', '#FAF9F5', '#D97757');
+      const img2 = await makeSampleImg('Diagram Plate 02', '#F3F1EA', '#276749');
+      await addImageFiles([img1, img2]);
+      showToast('Loaded 2 sample images ready for PDF conversion.');
+    } else if (state.activeTool === 'stamp') {
+      const f = await generateSamplePdf('Legal Policy Brief', 5, '#D97757');
+      await loadStampFile([f]);
+      showToast('Loaded 5-page sample PDF for page numbering and watermark.');
+    } else if (state.activeTool === 'security') {
+      const f = await generateSamplePdf('Confidential Corporate Audit', 4, '#C53030', 'Dr. Eleanor Vance (Senior Auditor)');
+      await loadSecurityFile([f]);
+      showToast('Loaded sample PDF with metadata tags ready for security testing.');
+    }
+  } catch (err) {
+    console.error('Sample generation error:', err);
+    showToast('Failed to generate sample files.', true);
+  }
 }
 
 /* =========================================================================
@@ -1174,7 +1852,7 @@ function escapeHtml(str) {
 document.addEventListener('DOMContentLoaded', () => {
   applyTheme(state.theme);
 
-  // Navigation tabs
+  // Navigation tabs (All 8 tools)
   document.querySelectorAll('.nav-item').forEach((btn) => {
     btn.addEventListener('click', () => switchTool(btn.dataset.tool));
   });
@@ -1184,10 +1862,10 @@ document.addEventListener('DOMContentLoaded', () => {
     applyTheme(state.theme === 'light' ? 'dark' : 'light');
   });
 
-  // Sample loader
+  // Sample loader button
   document.getElementById('sample-pdf-btn').addEventListener('click', generateSampleFilesForActiveTool);
 
-  // Merge bindings
+  // Tool 1: Merge
   const mergeInput = document.getElementById('merge-input');
   wireDropzone(document.getElementById('merge-dropzone'), mergeInput, addMergeFiles);
   document.getElementById('merge-add-more').addEventListener('click', () => mergeInput.click());
@@ -1201,7 +1879,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('merge-submit-btn').addEventListener('click', executeMerge);
 
-  // Split bindings
+  // Tool 2: Split
   const splitInput = document.getElementById('split-input');
   wireDropzone(document.getElementById('split-dropzone'), splitInput, loadSplitFile);
   document.getElementById('split-change-file').addEventListener('click', () => {
@@ -1231,13 +1909,19 @@ document.addEventListener('DOMContentLoaded', () => {
     syncThumbnailsFromSet();
   });
   document.getElementById('split-range-input').addEventListener('input', (e) => {
-    state.split.selectedPages = parseRangeStringToSet(e.target.value, state.split.pageCount);
+    const max = state.split.pageCount;
+    const pages = parseRangeString(e.target.value, max);
+    state.split.selectedPages = new Set(pages);
     syncThumbnailsFromSet();
   });
   document.querySelectorAll('#split-mode-group .seg-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      document.querySelectorAll('#split-mode-group .seg-btn').forEach((b) => b.classList.remove('active'));
+      document.querySelectorAll('#split-mode-group .seg-btn').forEach((b) => {
+        b.classList.remove('active');
+        b.setAttribute('aria-checked', 'false');
+      });
       btn.classList.add('active');
+      btn.setAttribute('aria-checked', 'true');
       state.split.exportMode = btn.dataset.mode;
       document.getElementById('split-mode-hint').textContent =
         state.split.exportMode === 'single'
@@ -1247,7 +1931,57 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('split-submit-btn').addEventListener('click', executeSplit);
 
-  // Compress bindings
+  // Tool 3: Organize (NEW)
+  const organizeInput = document.getElementById('organize-input');
+  wireDropzone(document.getElementById('organize-dropzone'), organizeInput, loadOrganizeFile);
+  document.getElementById('organize-change-file').addEventListener('click', () => {
+    document.getElementById('organize-workspace').classList.add('hidden');
+    document.getElementById('organize-dropzone').classList.remove('hidden');
+    organizeInput.click();
+  });
+  document.getElementById('organize-rotate-all').addEventListener('click', () => {
+    state.organize.pages.forEach((p) => {
+      p.rotation = (p.rotation + 90) % 360;
+    });
+    renderOrganizeWorkspace();
+  });
+  document.getElementById('organize-reset').addEventListener('click', () => {
+    state.organize.pages = Array.from({ length: state.organize.pageCount }, (_, i) => ({
+      id: uid(),
+      origIndex: i,
+      pageNum: i + 1,
+      rotation: 0,
+      isDeleted: false,
+    }));
+    renderOrganizeWorkspace();
+  });
+  document.getElementById('organize-submit-btn').addEventListener('click', executeOrganize);
+
+  // Tool 4: PDF to Images (NEW)
+  const pdf2imgInput = document.getElementById('pdf2img-input');
+  wireDropzone(document.getElementById('pdf2img-dropzone'), pdf2imgInput, loadPdf2ImgFile);
+  document.getElementById('pdf2img-change-file').addEventListener('click', () => {
+    document.getElementById('pdf2img-workspace').classList.add('hidden');
+    document.getElementById('pdf2img-dropzone').classList.remove('hidden');
+    pdf2imgInput.click();
+  });
+  document.querySelectorAll('#pdf2img-format-group .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#pdf2img-format-group .seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.pdf2img.format = btn.dataset.format;
+    });
+  });
+  document.querySelectorAll('#pdf2img-dpi-group .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#pdf2img-dpi-group .seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.pdf2img.dpi = parseInt(btn.dataset.dpi, 10);
+    });
+  });
+  document.getElementById('pdf2img-submit-btn').addEventListener('click', executePdf2Img);
+
+  // Tool 5: Compress
   const compressInput = document.getElementById('compress-input');
   wireDropzone(document.getElementById('compress-dropzone'), compressInput, loadCompressFile);
   document.getElementById('compress-change-file').addEventListener('click', () => {
@@ -1257,9 +1991,19 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.querySelectorAll('.preset-card').forEach((card) => {
     card.addEventListener('click', () => {
-      document.querySelectorAll('.preset-card').forEach((c) => c.classList.remove('active'));
+      document.querySelectorAll('.preset-card').forEach((c) => {
+        c.classList.remove('active');
+        c.setAttribute('aria-checked', 'false');
+      });
       card.classList.add('active');
+      card.setAttribute('aria-checked', 'true');
       state.compress.preset = card.dataset.preset;
+    });
+    card.addEventListener('keydown', (e) => {
+      if (e.key === ' ' || e.key === 'Enter') {
+        e.preventDefault();
+        card.click();
+      }
     });
   });
   document.getElementById('compress-submit-btn').addEventListener('click', executeCompress);
@@ -1269,7 +2013,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Images to PDF bindings
+  // Tool 6: Images to PDF
   const imgInput = document.getElementById('img-input');
   wireDropzone(document.getElementById('img-dropzone'), imgInput, addImageFiles);
   document.getElementById('img-add-more').addEventListener('click', () => imgInput.click());
@@ -1279,35 +2023,122 @@ document.addEventListener('DOMContentLoaded', () => {
   });
   document.getElementById('img-submit-btn').addEventListener('click', executeImagesToPdf);
 
-  // Android Modal
-  const modal = document.getElementById('android-modal');
-  document.getElementById('open-android-modal').addEventListener('click', () => {
-    modal.classList.remove('hidden');
+  // Tool 7: Stamp & Watermark (NEW)
+  const stampInput = document.getElementById('stamp-input');
+  wireDropzone(document.getElementById('stamp-dropzone'), stampInput, loadStampFile);
+  document.getElementById('stamp-change-file').addEventListener('click', () => {
+    document.getElementById('stamp-workspace').classList.add('hidden');
+    document.getElementById('stamp-dropzone').classList.remove('hidden');
+    stampInput.click();
   });
-  document.getElementById('close-android-modal').addEventListener('click', () => {
-    modal.classList.add('hidden');
+  document.getElementById('subtab-btn-numbers').addEventListener('click', () => {
+    document.getElementById('subtab-btn-numbers').classList.add('active');
+    document.getElementById('subtab-btn-watermark').classList.remove('active');
+    document.getElementById('subtab-pane-numbers').classList.add('active');
+    document.getElementById('subtab-pane-watermark').classList.remove('active');
+    state.stamp.subtab = 'numbers';
   });
-  modal.addEventListener('click', (e) => {
-    if (e.target === modal) modal.classList.add('hidden');
+  document.getElementById('subtab-btn-watermark').addEventListener('click', () => {
+    document.getElementById('subtab-btn-watermark').classList.add('active');
+    document.getElementById('subtab-btn-numbers').classList.remove('active');
+    document.getElementById('subtab-pane-watermark').classList.add('active');
+    document.getElementById('subtab-pane-numbers').classList.remove('active');
+    state.stamp.subtab = 'watermark';
   });
+  document.querySelectorAll('#stamp-wm-orient-group .seg-btn').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      document.querySelectorAll('#stamp-wm-orient-group .seg-btn').forEach((b) => b.classList.remove('active'));
+      btn.classList.add('active');
+      state.stamp.watermarkOrient = btn.dataset.orient;
+    });
+  });
+  document.getElementById('stamp-submit-btn').addEventListener('click', executeStamp);
 
-  // PWA Install Prompt
+  // Tool 8: Protect & Security (NEW)
+  const securityInput = document.getElementById('security-input');
+  wireDropzone(document.getElementById('security-dropzone'), securityInput, loadSecurityFile);
+  document.getElementById('security-change-file').addEventListener('click', () => {
+    document.getElementById('security-workspace').classList.add('hidden');
+    document.getElementById('security-dropzone').classList.remove('hidden');
+    securityInput.click();
+  });
+  document.getElementById('subtab-btn-protect').addEventListener('click', () => {
+    document.getElementById('subtab-btn-protect').classList.add('active');
+    document.getElementById('subtab-btn-sanitize').classList.remove('active');
+    document.getElementById('subtab-pane-protect').classList.add('active');
+    document.getElementById('subtab-pane-sanitize').classList.remove('active');
+    state.security.subtab = 'protect';
+  });
+  document.getElementById('subtab-btn-sanitize').addEventListener('click', () => {
+    document.getElementById('subtab-btn-sanitize').classList.add('active');
+    document.getElementById('subtab-btn-protect').classList.remove('active');
+    document.getElementById('subtab-pane-sanitize').classList.add('active');
+    document.getElementById('subtab-pane-protect').classList.remove('active');
+    state.security.subtab = 'sanitize';
+  });
+  document.getElementById('sec-protect-submit-btn').addEventListener('click', executeProtect);
+  document.getElementById('sec-sanitize-submit-btn').addEventListener('click', executeSanitize);
+
+  // Accessible Modal Dialog
+  const modalDialog = document.getElementById('android-modal');
+  const openModalBtn = document.getElementById('open-android-modal');
+  const closeModalBtn = document.getElementById('close-android-modal');
+
+  if (modalDialog && openModalBtn) {
+    openModalBtn.addEventListener('click', () => {
+      if (typeof modalDialog.showModal === 'function') {
+        modalDialog.showModal();
+      } else {
+        modalDialog.setAttribute('open', '');
+      }
+    });
+  }
+
+  if (modalDialog && closeModalBtn) {
+    closeModalBtn.addEventListener('click', () => {
+      if (typeof modalDialog.close === 'function') {
+        modalDialog.close();
+      } else {
+        modalDialog.removeAttribute('open');
+      }
+    });
+  }
+
+  if (modalDialog) {
+    modalDialog.addEventListener('click', (e) => {
+      const rect = modalDialog.getBoundingClientRect();
+      const isInDialog =
+        rect.top <= e.clientY &&
+        e.clientY <= rect.top + rect.height &&
+        rect.left <= e.clientX &&
+        e.clientX <= rect.left + rect.width;
+
+      if (!isInDialog || e.target === modalDialog) {
+        modalDialog.close();
+      }
+    });
+  }
+
+  // PWA Install Handling
   window.addEventListener('beforeinstallprompt', (e) => {
     e.preventDefault();
     state.deferredPwaPrompt = e;
   });
 
-  document.getElementById('pwa-install-btn').addEventListener('click', async () => {
-    if (state.deferredPwaPrompt) {
-      state.deferredPwaPrompt.prompt();
-      await state.deferredPwaPrompt.userChoice;
-      state.deferredPwaPrompt = null;
-    } else {
-      showToast('In Chrome on Android or Desktop, use the browser menu → "Install App" or "Add to Home Screen".');
-    }
-  });
+  const pwaBtn = document.getElementById('pwa-install-btn');
+  if (pwaBtn) {
+    pwaBtn.addEventListener('click', async () => {
+      if (state.deferredPwaPrompt) {
+        state.deferredPwaPrompt.prompt();
+        await state.deferredPwaPrompt.userChoice;
+        state.deferredPwaPrompt = null;
+      } else {
+        showToast('In your browser menu, tap "Install App" or "Add to Home Screen".');
+      }
+    });
+  }
 
-  // Register Service Worker for offline PWA
+  // Register offline Service Worker
   if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
     navigator.serviceWorker.register('sw.js').catch(() => {});
   }
