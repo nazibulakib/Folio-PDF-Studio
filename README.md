@@ -5,7 +5,7 @@ A modern, privacy-first PDF and Image Studio designed with the **Claude AI** col
 - **Warm Charcoal Dark Mode**: `#191918` background, `#262624` cards, `#ECEAE3` warm ivory text, `#D97757` terracotta accents.
 - **Editorial Typography**: `Newsreader` serif headers paired with `Plus Jakarta Sans` UI controls and `JetBrains Mono` metrics.
 
-## Core Capabilities (8 Production Tools)
+## Core Capabilities (9 Production Tools)
 1. **Merge PDFs (`merge`)**: Combine multiple PDF documents, drag-and-drop to reorder sequence, inspect page counts, and export as a single clean PDF.
 2. **Split & Extract PDF (`split`)**: Visual thumbnail grid for every page; click individual pages or enter custom page ranges (`1-3, 5, 8-10`) to export as a single extracted PDF or separate PDFs bundled in a `.zip` archive.
 3. **Organize, Rotate & Delete Pages (`organize`)**: Responsive visual thumbnail grid; 90° clockwise/counter-clockwise rotation per page, selective page deletion/restoration, and sequence reordering.
@@ -16,8 +16,9 @@ A modern, privacy-first PDF and Image Studio designed with the **Claude AI** col
    - **Page Numbers**: Dynamic `Page X of Y`, `X / Y`, or `X` numbering stamped at 6 positions (Top/Bottom, Left/Center/Right) with configurable margins and starting page.
    - **Watermark Studio**: Custom diagonal (45°) or horizontal overlay text (e.g., `CONFIDENTIAL`, `DRAFT`) with configurable opacity (15%–60%), font size, and color tone.
 8. **Protect & Privacy Studio (`security`)**:
-   - **Protect PDF**: Standard 256-bit AES encryption with user/open passwords and owner permissions (printing, content copying).
-   - **Metadata Sanitizer**: 1-click inspection and purging of hidden Title, Author, Subject, Keywords, Creator, and Producer metadata.
+   - **Protect PDF**: The Android app provides 256-bit AES encryption with an open password and printing/copying permissions. Browser encryption is unavailable.
+   - **Metadata Sanitizer**: Inspect and clear standard Title, Author, Subject, Keywords, Creator, Producer, and timestamp fields.
+9. **Office to PDF (`office2pdf`)**: Extract supported text and spreadsheet content from DOCX, XLSX, PPTX, CSV, TSV, TXT, and Markdown files into a rebuilt PDF layout.
 
 ## 1. Running the Web Application (`web/`)
 
@@ -35,7 +36,7 @@ When opened in Chrome on Android, tap **Menu → Install App / Add to Home Scree
 
 ## 2. Running & Building the Native Android App (`flutter_app/`)
 
-The `flutter_app/` directory contains the complete Flutter project targeting **Android**, **iOS**, and **Web** with the exact same Claude color system and all four PDF tools.
+The `flutter_app/` directory contains the complete Flutter project targeting **Android**, **iOS**, and **Web** with the same warm parchment and terracotta color system and all nine PDF tools.
 
 ### Commands
 ```bash

@@ -1,6 +1,7 @@
 // ignore_for_file: deprecated_member_use
 
 import 'dart:typed_data';
+import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image/image.dart' as img;
@@ -44,7 +45,8 @@ class ClaudeColors {
   static const Color terracotta = Color(0xFFD97757);
   static const Color terracottaHoverLight = Color(0xFFC46243);
   static const Color terracottaHoverDark = Color(0xFFE38769);
-  static const Color terracottaSoft = Color(0x1FD97757); // rgba(217, 119, 87, 0.12)
+  static const Color terracottaSoft =
+      Color(0x1FD97757); // rgba(217, 119, 87, 0.12)
   static const Color sageGreen = Color(0xFF276749);
   static const Color sageGreenDark = Color(0xFF68D391);
 }
@@ -83,7 +85,8 @@ class _FolioPdfAppState extends State<FolioPdfApp> {
 
   ThemeData _buildTheme(Brightness brightness) {
     final isDark = brightness == Brightness.dark;
-    final bg = isDark ? ClaudeColors.darkBgPrimary : ClaudeColors.lightBgPrimary;
+    final bg =
+        isDark ? ClaudeColors.darkBgPrimary : ClaudeColors.lightBgPrimary;
     final surface =
         isDark ? ClaudeColors.darkSurface : ClaudeColors.lightSurface;
     final textPrimary =
@@ -127,9 +130,11 @@ class _FolioPdfAppState extends State<FolioPdfApp> {
         filled: true,
         fillColor: elevated,
         isDense: true,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
         hintStyle: TextStyle(
-          color: isDark ? ClaudeColors.darkTextMuted : ClaudeColors.lightTextMuted,
+          color:
+              isDark ? ClaudeColors.darkTextMuted : ClaudeColors.lightTextMuted,
           fontSize: 14,
         ),
         enabledBorder: OutlineInputBorder(
@@ -138,7 +143,8 @@ class _FolioPdfAppState extends State<FolioPdfApp> {
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(10),
-          borderSide: const BorderSide(color: ClaudeColors.terracotta, width: 1.5),
+          borderSide:
+              const BorderSide(color: ClaudeColors.terracotta, width: 1.5),
         ),
       ),
       appBarTheme: AppBarTheme(
@@ -207,63 +213,72 @@ const List<ToolDefinition> kFolioTools = [
     id: 'merge',
     title: 'Merge PDF Documents',
     shortTitle: 'Merge',
-    subtitle: 'Combine multiple PDF files into one clean document with zero quality loss.',
+    subtitle:
+        'Combine multiple PDF files into one clean document with zero quality loss.',
     icon: Icons.layers_outlined,
   ),
   ToolDefinition(
     id: 'split',
     title: 'Split & Extract Pages',
     shortTitle: 'Split',
-    subtitle: 'Extract specific pages or page ranges into a new PDF or individual files in a ZIP archive.',
+    subtitle:
+        'Extract specific pages or page ranges into a new PDF or individual files in a ZIP archive.',
     icon: Icons.content_cut_outlined,
   ),
   ToolDefinition(
     id: 'organize',
     title: 'Organize, Rotate & Delete Pages',
     shortTitle: 'Organize',
-    subtitle: 'Reorder pages, rotate clockwise or counter-clockwise, and remove unwanted pages with visual thumbnails.',
+    subtitle:
+        'Reorder pages, rotate clockwise or counter-clockwise, and remove unwanted pages with visual thumbnails.',
     icon: Icons.grid_view_outlined,
   ),
   ToolDefinition(
     id: 'pdf2img',
     title: 'PDF to High-Res Images',
     shortTitle: 'PDF to Img',
-    subtitle: 'Convert PDF pages into crisp 150 DPI or 300 DPI JPEG or PNG images packaged in a single ZIP.',
+    subtitle:
+        'Convert PDF pages into crisp 150 DPI or 300 DPI JPEG or PNG images packaged in a single ZIP.',
     icon: Icons.image_outlined,
   ),
   ToolDefinition(
     id: 'compress',
     title: 'Compress PDF Footprint',
     shortTitle: 'Compress',
-    subtitle: 'Shrink oversized PDFs using lossless stream cleanup or smart compression.',
+    subtitle:
+        'Shrink oversized PDFs using lossless stream cleanup or smart compression.',
     icon: Icons.compress_outlined,
   ),
   ToolDefinition(
     id: 'img2pdf',
     title: 'Convert Any Image to PDF',
     shortTitle: 'Img to PDF',
-    subtitle: 'Turn PNG, JPG, WebP, GIF, BMP, or TIFF images into a cleanly paginated PDF document.',
+    subtitle:
+        'Turn PNG, JPG, WebP, GIF, BMP, or TIFF images into a cleanly paginated PDF document.',
     icon: Icons.photo_library_outlined,
   ),
   ToolDefinition(
     id: 'stamp',
     title: 'Page Numbers & Watermark Studio',
     shortTitle: 'Stamp',
-    subtitle: 'Stamp dynamic page numbering (Page X of Y) or overlay custom confidential watermarks.',
+    subtitle:
+        'Stamp dynamic page numbering (Page X of Y) or overlay custom confidential watermarks.',
     icon: Icons.branding_watermark_outlined,
   ),
   ToolDefinition(
     id: 'security',
     title: 'Protect & Privacy Studio',
     shortTitle: 'Security',
-    subtitle: 'Encrypt PDFs with 256-bit AES passwords and sanitize hidden metadata in one click.',
+    subtitle:
+        'Encrypt PDFs with 256-bit AES passwords and sanitize hidden metadata in one click.',
     icon: Icons.shield_outlined,
   ),
   ToolDefinition(
     id: 'office2pdf',
     title: 'Convert Office to PDF',
     shortTitle: 'Office to PDF',
-    subtitle: 'Convert Microsoft Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV & TXT to vector PDF.',
+    subtitle:
+        'Extract supported Office text and spreadsheet tables into a clean PDF. Original page layouts are rebuilt.',
     icon: Icons.table_chart_outlined,
   ),
 ];
@@ -321,7 +336,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
   SelectedDocFile? _stampFile;
   int _stampSubTab = 0; // 0: Page Numbers, 1: Watermark
   String _stampFormat = 'Page {n} of {total}';
-  String _stampPosition = 'bottom-center'; // top-left, top-center, top-right, bottom-left, bottom-center, bottom-right
+  String _stampPosition =
+      'bottom-center'; // top-left, top-center, top-right, bottom-left, bottom-center, bottom-right
   double _stampMargin = 36.0;
   int _stampStartPage = 1;
   final TextEditingController _watermarkTextController =
@@ -357,7 +373,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
   int _getSavingsPercentForPreset() {
     if (_compressFile == null || _compressFile!.size <= 0) return 0;
     final est = _getEstimateForPreset();
-    return (((_compressFile!.size - est) / _compressFile!.size) * 100).round().clamp(0, 99);
+    return (((_compressFile!.size - est) / _compressFile!.size) * 100)
+        .round()
+        .clamp(0, 99);
   }
 
   // Tool 9: Office to PDF State
@@ -502,7 +520,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       outputDoc.dispose();
       final outBytes = Uint8List.fromList(saved);
       await _saveAndSharePdf(outBytes, 'merged-folio.pdf');
-      _showSnack('Merged ${_mergeFiles.length} PDFs (${_formatBytes(outBytes.length)})');
+      _showSnack(
+          'Merged ${_mergeFiles.length} PDFs (${_formatBytes(outBytes.length)})');
     } catch (e) {
       _showSnack('Could not merge PDFs: $e');
     } finally {
@@ -539,10 +558,12 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
   Future<void> _executeSplit() async {
     if (_splitFile == null) return;
-    final pages = _parseRanges(_splitRangeController.text, _splitFile!.pageCount).toList()
-      ..sort();
+    final pages =
+        _parseRanges(_splitRangeController.text, _splitFile!.pageCount).toList()
+          ..sort();
     if (pages.isEmpty) {
-      _showSnack('Enter a valid page range between 1 and ${_splitFile!.pageCount}.');
+      _showSnack(
+          'Enter a valid page range between 1 and ${_splitFile!.pageCount}.');
       return;
     }
 
@@ -570,7 +591,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
         final outBytes = Uint8List.fromList(saved);
         await _saveAndSharePdf(outBytes, 'extracted-pages.pdf');
-        _showSnack('Extracted ${pages.length} page(s) (${_formatBytes(outBytes.length)})');
+        _showSnack(
+            'Extracted ${pages.length} page(s) (${_formatBytes(outBytes.length)})');
       } else {
         final archive = zip.Archive();
         for (final pNum in pages) {
@@ -658,7 +680,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
   void _rotatePage(int index, int deltaDegrees) {
     setState(() {
       final current = _organizePages[index].rotationDegrees;
-      _organizePages[index].rotationDegrees = (current + deltaDegrees + 360) % 360;
+      _organizePages[index].rotationDegrees =
+          (current + deltaDegrees + 360) % 360;
     });
   }
 
@@ -713,7 +736,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
     setState(() => _isProcessing = true);
     try {
-      final sf.PdfDocument src = sf.PdfDocument(inputBytes: _organizeFile!.bytes);
+      final sf.PdfDocument src =
+          sf.PdfDocument(inputBytes: _organizeFile!.bytes);
       final sf.PdfDocument outDoc = sf.PdfDocument();
       outDoc.pageSettings.margins.all = 0;
 
@@ -722,7 +746,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         final template = srcPage.createTemplate();
         final newPage = outDoc.pages.add();
 
-        final netRot = ((srcPage.rotation.index * 90) + p.rotationDegrees) % 360;
+        final netRot =
+            ((srcPage.rotation.index * 90) + p.rotationDegrees) % 360;
         newPage.rotation = _degreesToRotateAngle(netRot);
 
         newPage.graphics.drawPdfTemplate(
@@ -738,7 +763,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
       final outBytes = Uint8List.fromList(saved);
       await _saveAndSharePdf(outBytes, 'organized-folio.pdf');
-      _showSnack('Reorganized ${activePages.length} page(s) (${_formatBytes(outBytes.length)})');
+      _showSnack(
+          'Reorganized ${activePages.length} page(s) (${_formatBytes(outBytes.length)})');
     } catch (e) {
       _showSnack('Organize failed: $e');
     } finally {
@@ -775,8 +801,10 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
   Future<void> _executePdf2Img() async {
     if (_pdf2ImgFile == null) return;
-    final pages1Based = _parseRanges(_pdf2ImgRangeController.text, _pdf2ImgFile!.pageCount).toList()
-      ..sort();
+    final pages1Based =
+        _parseRanges(_pdf2ImgRangeController.text, _pdf2ImgFile!.pageCount)
+            .toList()
+          ..sort();
     if (pages1Based.isEmpty) {
       _showSnack('Select at least one page to rasterize.');
       return;
@@ -803,7 +831,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
           final pngBytes = await raster.toPng();
           final decoded = img.decodeImage(pngBytes);
           if (decoded != null) {
-            imageBytes = Uint8List.fromList(img.encodeJpg(decoded, quality: 90));
+            imageBytes =
+                Uint8List.fromList(img.encodeJpg(decoded, quality: 90));
           } else {
             imageBytes = pngBytes;
           }
@@ -821,7 +850,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         bytes: Uint8List.fromList(zipBytes),
         filename: 'folio-images-$_pdf2ImgDpi-dpi.zip',
       );
-      _showSnack('Rasterized $pageCount pages into ZIP (${_formatBytes(zipBytes.length)})');
+      _showSnack(
+          'Rasterized $pageCount pages into ZIP (${_formatBytes(zipBytes.length)})');
     } catch (e) {
       _showSnack('Image rasterization failed: $e');
     } finally {
@@ -864,7 +894,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
     setState(() => _isProcessing = true);
 
     try {
-      final sf.PdfDocument doc = sf.PdfDocument(inputBytes: _compressFile!.bytes);
+      final sf.PdfDocument doc =
+          sf.PdfDocument(inputBytes: _compressFile!.bytes);
 
       if (_compressPreset == 'lossless') {
         doc.compressionLevel = sf.PdfCompressionLevel.best;
@@ -878,14 +909,16 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       doc.dispose();
 
       final outBytes = Uint8List.fromList(saved);
-      final finalBytes =
-          outBytes.length <= _compressFile!.size ? outBytes : _compressFile!.bytes;
+      final finalBytes = outBytes.length <= _compressFile!.size
+          ? outBytes
+          : _compressFile!.bytes;
 
       setState(() => _compressedSize = finalBytes.length);
       await _saveAndSharePdf(finalBytes, 'compressed-folio.pdf');
 
       final savedPercent = _compressFile!.size > 0
-          ? (((_compressFile!.size - finalBytes.length) / _compressFile!.size) * 100)
+          ? (((_compressFile!.size - finalBytes.length) / _compressFile!.size) *
+                  100)
               .round()
           : 0;
       _showSnack(
@@ -965,7 +998,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
       final outBytes = await pdf.save();
       await _saveAndSharePdf(outBytes, 'images-portfolio.pdf');
-      _showSnack('Converted ${_imageFiles.length} image(s) to PDF (${_formatBytes(outBytes.length)})');
+      _showSnack(
+          'Converted ${_imageFiles.length} image(s) to PDF (${_formatBytes(outBytes.length)})');
     } catch (e) {
       _showSnack('Image conversion failed: $e');
     } finally {
@@ -1096,9 +1130,11 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       doc.dispose();
 
       final outBytes = Uint8List.fromList(saved);
-      final filename = _stampSubTab == 0 ? 'numbered-folio.pdf' : 'watermarked-folio.pdf';
+      final filename =
+          _stampSubTab == 0 ? 'numbered-folio.pdf' : 'watermarked-folio.pdf';
       await _saveAndSharePdf(outBytes, filename);
-      _showSnack('Stamped $totalPages pages successfully (${_formatBytes(outBytes.length)})');
+      _showSnack(
+          'Stamped $totalPages pages successfully (${_formatBytes(outBytes.length)})');
     } catch (e) {
       _showSnack('Stamping error: $e');
     } finally {
@@ -1162,11 +1198,18 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
     setState(() => _isProcessing = true);
     try {
-      final sf.PdfDocument doc = sf.PdfDocument(inputBytes: _securityFile!.bytes);
+      final sf.PdfDocument doc =
+          sf.PdfDocument(inputBytes: _securityFile!.bytes);
       final sf.PdfSecurity security = doc.security;
 
       security.userPassword = password;
-      security.ownerPassword = '${password}_owner_folio';
+      const ownerAlphabet =
+          'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789';
+      final secureRandom = math.Random.secure();
+      security.ownerPassword = List.generate(
+        32,
+        (_) => ownerAlphabet[secureRandom.nextInt(ownerAlphabet.length)],
+      ).join();
       security.algorithm = sf.PdfEncryptionAlgorithm.aesx256Bit;
       security.permissions.clear();
 
@@ -1182,7 +1225,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
       final outBytes = Uint8List.fromList(saved);
       await _saveAndSharePdf(outBytes, 'protected-folio.pdf');
-      _showSnack('PDF protected with 256-bit AES encryption (${_formatBytes(outBytes.length)})');
+      _showSnack(
+          'PDF protected with 256-bit AES encryption (${_formatBytes(outBytes.length)})');
     } catch (e) {
       _showSnack('Protection failed: $e');
     } finally {
@@ -1195,7 +1239,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
     setState(() => _isProcessing = true);
 
     try {
-      final sf.PdfDocument doc = sf.PdfDocument(inputBytes: _securityFile!.bytes);
+      final sf.PdfDocument doc =
+          sf.PdfDocument(inputBytes: _securityFile!.bytes);
       final info = doc.documentInformation;
 
       info.title = '';
@@ -1222,7 +1267,7 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       });
 
       await _saveAndSharePdf(outBytes, 'sanitized-folio.pdf');
-      _showSnack('Hidden metadata purged! Zero privacy leakage.');
+      _showSnack('Standard document metadata fields were cleared.');
     } catch (e) {
       _showSnack('Sanitization failed: $e');
     } finally {
@@ -1312,7 +1357,7 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             horizontal: 28,
                             vertical: 24,
                           ),
-                          child: _buildActiveToolView(),
+                          child: _buildAnimatedToolView(),
                         ),
                       ),
                     ),
@@ -1325,7 +1370,6 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                   constraints: const BoxConstraints(maxWidth: 860),
                   child: Column(
                     children: [
-                      _buildTopToolStrip(isDark),
                       if (_isProcessing)
                         const LinearProgressIndicator(
                           color: ClaudeColors.terracotta,
@@ -1337,7 +1381,7 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             horizontal: 20,
                             vertical: 18,
                           ),
-                          child: _buildActiveToolView(),
+                          child: _buildAnimatedToolView(),
                         ),
                       ),
                     ],
@@ -1345,11 +1389,165 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                 ),
               ),
       ),
+      bottomNavigationBar: isWideScreen ? null : _buildMobileNavigation(isDark),
+    );
+  }
+
+  Widget _buildMobileNavigation(bool isDark) {
+    final background =
+        isDark ? ClaudeColors.darkSurface : ClaudeColors.lightSurface;
+    final border = isDark ? ClaudeColors.darkBorder : ClaudeColors.lightBorder;
+    final selectedIndex = _selectedIndex < 4 ? _selectedIndex : 4;
+    const primaryTools = [0, 1, 2, 3];
+    const labels = ['Merge', 'Split', 'Pages', 'Convert', 'More'];
+    const icons = [
+      Icons.layers_outlined,
+      Icons.content_cut_outlined,
+      Icons.grid_view_outlined,
+      Icons.image_outlined,
+      Icons.more_horiz,
+    ];
+
+    return SafeArea(
+      top: false,
+      child: Container(
+        decoration: BoxDecoration(
+          color: background,
+          border: Border(top: BorderSide(color: border)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.16 : 0.05),
+              blurRadius: 14,
+              offset: const Offset(0, -4),
+            ),
+          ],
+        ),
+        child: NavigationBar(
+          height: 66,
+          backgroundColor: background,
+          elevation: 0,
+          selectedIndex: selectedIndex,
+          labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+          indicatorColor: ClaudeColors.terracottaSoft,
+          onDestinationSelected: (index) {
+            if (index == 4) {
+              _showMoreToolsSheet(isDark);
+              return;
+            }
+            setState(() => _selectedIndex = primaryTools[index]);
+          },
+          destinations: List.generate(labels.length, (index) {
+            return NavigationDestination(
+              icon: Icon(icons[index], size: 21),
+              selectedIcon:
+                  Icon(icons[index], size: 21, color: ClaudeColors.terracotta),
+              label: labels[index],
+            );
+          }),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAnimatedToolView() {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 240),
+      reverseDuration: const Duration(milliseconds: 180),
+      switchInCurve: Curves.easeOutCubic,
+      switchOutCurve: Curves.easeInCubic,
+      transitionBuilder: (child, animation) {
+        final slide = Tween<Offset>(
+          begin: const Offset(0, 0.018),
+          end: Offset.zero,
+        ).animate(animation);
+        return FadeTransition(
+          opacity: animation,
+          child: SlideTransition(position: slide, child: child),
+        );
+      },
+      child: KeyedSubtree(
+        key: ValueKey(_selectedIndex),
+        child: _buildActiveToolView(),
+      ),
+    );
+  }
+
+  void _showMoreToolsSheet(bool isDark) {
+    final textColor =
+        isDark ? ClaudeColors.darkTextPrimary : ClaudeColors.lightTextPrimary;
+    final secondaryColor = isDark
+        ? ClaudeColors.darkTextSecondary
+        : ClaudeColors.lightTextSecondary;
+    final surface =
+        isDark ? ClaudeColors.darkSurface : ClaudeColors.lightSurface;
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      backgroundColor: surface,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 10),
+                child: Text(
+                  'More tools',
+                  style: TextStyle(
+                      fontFamily: 'serif',
+                      fontSize: 23,
+                      fontWeight: FontWeight.w600,
+                      color: textColor),
+                ),
+              ),
+              ...kFolioTools
+                  .asMap()
+                  .entries
+                  .where((entry) => entry.key >= 4)
+                  .map((entry) {
+                final index = entry.key;
+                final tool = entry.value;
+                final selected = _selectedIndex == index;
+                return ListTile(
+                  minVerticalPadding: 8,
+                  shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(14)),
+                  leading: Icon(tool.icon,
+                      color:
+                          selected ? ClaudeColors.terracotta : secondaryColor),
+                  title: Text(tool.title,
+                      style: TextStyle(
+                          fontSize: 14,
+                          fontWeight:
+                              selected ? FontWeight.w600 : FontWeight.w500,
+                          color: textColor)),
+                  subtitle: Text(tool.subtitle,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: secondaryColor)),
+                  trailing: selected
+                      ? const Icon(Icons.check_circle,
+                          color: ClaudeColors.terracotta)
+                      : null,
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    setState(() => _selectedIndex = index);
+                  },
+                );
+              }),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
   Widget _buildSidebar(bool isDark) {
-    final bg = isDark ? ClaudeColors.darkBgSecondary : ClaudeColors.lightBgSecondary;
+    final bg =
+        isDark ? ClaudeColors.darkBgSecondary : ClaudeColors.lightBgSecondary;
     final border = isDark ? ClaudeColors.darkBorder : ClaudeColors.lightBorder;
 
     return Container(
@@ -1371,7 +1569,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
               decoration: BoxDecoration(
-                color: isSelected ? ClaudeColors.terracottaSoft : Colors.transparent,
+                color: isSelected
+                    ? ClaudeColors.terracottaSoft
+                    : Colors.transparent,
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Row(
@@ -1391,7 +1591,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                       tool.shortTitle,
                       style: TextStyle(
                         fontSize: 13,
-                        fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
+                        fontWeight:
+                            isSelected ? FontWeight.w600 : FontWeight.w500,
                         color: isSelected
                             ? ClaudeColors.terracotta
                             : (isDark
@@ -1399,75 +1600,6 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                                 : ClaudeColors.lightTextPrimary),
                         letterSpacing: -0.1,
                       ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildTopToolStrip(bool isDark) {
-    final border = isDark ? ClaudeColors.darkBorder : ClaudeColors.lightBorder;
-    final elevated = isDark ? ClaudeColors.darkBgSecondary : ClaudeColors.lightBgSecondary;
-
-    return Container(
-      height: 52,
-      decoration: BoxDecoration(
-        color: elevated,
-        border: Border(bottom: BorderSide(color: border)),
-      ),
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        itemCount: kFolioTools.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (ctx, idx) {
-          final tool = kFolioTools[idx];
-          final isSelected = _selectedIndex == idx;
-          return InkWell(
-            onTap: () => setState(() => _selectedIndex = idx),
-            borderRadius: BorderRadius.circular(999),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 14),
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? ClaudeColors.terracotta
-                    : (isDark ? ClaudeColors.darkSurface : ClaudeColors.lightSurface),
-                borderRadius: BorderRadius.circular(999),
-                border: Border.all(
-                  color: isSelected ? ClaudeColors.terracotta : border,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    tool.icon,
-                    size: 16,
-                    color: isSelected
-                        ? Colors.white
-                        : (isDark
-                            ? ClaudeColors.darkTextSecondary
-                            : ClaudeColors.lightTextSecondary),
-                  ),
-                  const SizedBox(width: 7),
-                  Text(
-                    tool.shortTitle,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: isSelected ? FontWeight.w600 : FontWeight.w500,
-                      color: isSelected
-                          ? Colors.white
-                          : (isDark
-                              ? ClaudeColors.darkTextPrimary
-                              : ClaudeColors.lightTextPrimary),
-                      letterSpacing: -0.1,
-                      height: 1.0,
                     ),
                   ),
                 ],
@@ -1586,7 +1718,7 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
     return SizedBox(
       height: 46,
       width: double.infinity,
-      child: FilledButton.icon(
+      child: FilledButton(
         onPressed: _isProcessing ? null : onPressed,
         style: FilledButton.styleFrom(
           backgroundColor: ClaudeColors.terracotta,
@@ -1596,15 +1728,51 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
           ),
           elevation: 0,
         ),
-        icon: Icon(icon, size: 19),
-        label: Text(
-          label,
-          style: const TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.1,
-            height: 1.0,
-          ),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 180),
+          switchInCurve: Curves.easeOutCubic,
+          child: _isProcessing
+              ? const Row(
+                  key: ValueKey('processing'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 17,
+                      height: 17,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Color(0xFFFAF9F5),
+                      ),
+                    ),
+                    SizedBox(width: 10),
+                    Text(
+                      'Working…',
+                      style:
+                          TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    ),
+                  ],
+                )
+              : Row(
+                  key: const ValueKey('ready'),
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 19),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          letterSpacing: -0.1,
+                          height: 1.0,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
         ),
       ),
     );
@@ -1680,7 +1848,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                           item.name,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+                          style: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w500),
                         ),
                         subtitle: Text(
                           '${item.pageCount} page(s) • ${_formatBytes(item.size)}',
@@ -1690,8 +1859,10 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                           ),
                         ),
                         trailing: IconButton(
-                          icon: const Icon(Icons.delete_outline, size: 20, color: Colors.redAccent),
-                          onPressed: () => setState(() => _mergeFiles.removeAt(i)),
+                          icon: const Icon(Icons.delete_outline,
+                              size: 20, color: Colors.redAccent),
+                          onPressed: () =>
+                              setState(() => _mergeFiles.removeAt(i)),
                         ),
                       );
                     },
@@ -1790,7 +1961,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       children: [
         _buildDropCard(
           icon: Icons.grid_view_outlined,
-          title: _organizeFile == null ? 'Select PDF to organize' : _organizeFile!.name,
+          title: _organizeFile == null
+              ? 'Select PDF to organize'
+              : _organizeFile!.name,
           subtitle: _organizeFile == null
               ? 'Visual thumbnail grid • Rotate 90° CW/CCW • Delete & Reorder'
               : '${_organizeFile!.pageCount} total pages • ${_formatBytes(_organizeFile!.size)}',
@@ -1809,7 +1982,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                        padding: const EdgeInsets.symmetric(
+                            horizontal: 10, vertical: 4),
                         decoration: BoxDecoration(
                           color: ClaudeColors.terracottaSoft,
                           borderRadius: BorderRadius.circular(999),
@@ -1881,7 +2055,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                   GridView.builder(
                     shrinkWrap: true,
                     physics: const NeverScrollableScrollPhysics(),
-                    gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
                       maxCrossAxisExtent: 220,
                       mainAxisSpacing: 16,
                       crossAxisSpacing: 16,
@@ -1920,7 +2095,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                                   vertical: 6,
                                 ),
                                 child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
                                   children: [
                                     Container(
                                       padding: const EdgeInsets.symmetric(
@@ -1950,14 +2126,18 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                                     Row(
                                       children: [
                                         InkWell(
-                                          onTap: i > 0 ? () => _movePage(i, i - 1) : null,
+                                          onTap: i > 0
+                                              ? () => _movePage(i, i - 1)
+                                              : null,
                                           child: Icon(
                                             Icons.arrow_back,
                                             size: 16,
                                             color: i > 0
                                                 ? (isDark
-                                                    ? ClaudeColors.darkTextSecondary
-                                                    : ClaudeColors.lightTextSecondary)
+                                                    ? ClaudeColors
+                                                        .darkTextSecondary
+                                                    : ClaudeColors
+                                                        .lightTextSecondary)
                                                 : Colors.grey.withOpacity(0.3),
                                           ),
                                         ),
@@ -1971,8 +2151,10 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                                             size: 16,
                                             color: i < _organizePages.length - 1
                                                 ? (isDark
-                                                    ? ClaudeColors.darkTextSecondary
-                                                    : ClaudeColors.lightTextSecondary)
+                                                    ? ClaudeColors
+                                                        .darkTextSecondary
+                                                    : ClaudeColors
+                                                        .lightTextSecondary)
                                                 : Colors.grey.withOpacity(0.3),
                                           ),
                                         ),
@@ -1985,7 +2167,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                               // Thumbnail Preview Box
                               Expanded(
                                 child: Container(
-                                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                                  margin:
+                                      const EdgeInsets.symmetric(horizontal: 8),
                                   decoration: BoxDecoration(
                                     color: Colors.white,
                                     borderRadius: BorderRadius.circular(6),
@@ -1999,7 +2182,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                                   alignment: Alignment.center,
                                   child: p.thumbnailBytes != null
                                       ? RotatedBox(
-                                          quarterTurns: (p.rotationDegrees ~/ 90),
+                                          quarterTurns:
+                                              (p.rotationDegrees ~/ 90),
                                           child: Image.memory(
                                             p.thumbnailBytes!,
                                             fit: BoxFit.contain,
@@ -2020,16 +2204,19 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                                   vertical: 6,
                                 ),
                                 child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceAround,
                                   children: [
                                     IconButton(
-                                      icon: const Icon(Icons.rotate_left, size: 18),
+                                      icon: const Icon(Icons.rotate_left,
+                                          size: 18),
                                       tooltip: 'Rotate 90° CCW',
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () => _rotatePage(i, -90),
                                     ),
                                     IconButton(
-                                      icon: const Icon(Icons.rotate_right, size: 18),
+                                      icon: const Icon(Icons.rotate_right,
+                                          size: 18),
                                       tooltip: 'Rotate 90° CW',
                                       visualDensity: VisualDensity.compact,
                                       onPressed: () => _rotatePage(i, 90),
@@ -2079,7 +2266,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       children: [
         _buildDropCard(
           icon: Icons.image_outlined,
-          title: _pdf2ImgFile == null ? 'Select PDF for Image Export' : _pdf2ImgFile!.name,
+          title: _pdf2ImgFile == null
+              ? 'Select PDF for Image Export'
+              : _pdf2ImgFile!.name,
           subtitle: _pdf2ImgFile == null
               ? 'Convert to 150 DPI or 300 DPI JPEG / PNG • Single ZIP Archive'
               : '${_pdf2ImgFile!.pageCount} pages • ${_formatBytes(_pdf2ImgFile!.size)}',
@@ -2171,7 +2360,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       children: [
         _buildDropCard(
           icon: Icons.compress_outlined,
-          title: _compressFile == null ? 'Select PDF to compress' : _compressFile!.name,
+          title: _compressFile == null
+              ? 'Select PDF to compress'
+              : _compressFile!.name,
           subtitle: _compressFile == null
               ? 'Lossless stream cleanup or DPI downsampling'
               : 'Original: ${_formatBytes(_compressFile!.size)} • ${_compressFile!.pageCount} pages',
@@ -2218,11 +2409,13 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                       ),
                     ],
                     selected: {_compressPreset},
-                    onSelectionChanged: (s) => setState(() => _compressPreset = s.first),
+                    onSelectionChanged: (s) =>
+                        setState(() => _compressPreset = s.first),
                   ),
                   const SizedBox(height: 12),
                   Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 14, vertical: 10),
                     decoration: BoxDecoration(
                       color: ClaudeColors.terracottaSoft,
                       borderRadius: BorderRadius.circular(10),
@@ -2235,9 +2428,10 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                           style: TextStyle(
                             fontSize: 12,
                             fontWeight: FontWeight.w600,
-                            color: Theme.of(context).brightness == Brightness.dark
-                                ? ClaudeColors.darkTextSecondary
-                                : ClaudeColors.lightTextSecondary,
+                            color:
+                                Theme.of(context).brightness == Brightness.dark
+                                    ? ClaudeColors.darkTextSecondary
+                                    : ClaudeColors.lightTextSecondary,
                           ),
                         ),
                         Text(
@@ -2263,7 +2457,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                       child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          Text('Original: ${_formatBytes(_compressFile!.size)}'),
+                          Text(
+                              'Original: ${_formatBytes(_compressFile!.size)}'),
                           const Icon(Icons.arrow_forward, size: 16),
                           Text(
                             'New: ${_formatBytes(_compressedSize!)}',
@@ -2299,7 +2494,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         _buildDropCard(
           icon: Icons.add_photo_alternate_outlined,
           title: 'Select images to compile into PDF',
-          subtitle: 'PNG, JPEG, WebP, GIF, BMP, TIFF supported • Drag or clear easily',
+          subtitle:
+              'PNG, JPEG, WebP, GIF, BMP, TIFF supported • Drag or clear easily',
           onTap: _pickImages,
         ),
         if (_imageFiles.isNotEmpty) ...[
@@ -2354,7 +2550,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                               top: 4,
                               right: 4,
                               child: GestureDetector(
-                                onTap: () => setState(() => _imageFiles.removeAt(i)),
+                                onTap: () =>
+                                    setState(() => _imageFiles.removeAt(i)),
                                 child: Container(
                                   padding: const EdgeInsets.all(4),
                                   decoration: const BoxDecoration(
@@ -2383,16 +2580,20 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                           children: [
                             const Text(
                               'Page Size',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 6),
                             DropdownButtonFormField<String>(
                               value: _pageSize,
                               isDense: true,
                               items: const [
-                                DropdownMenuItem(value: 'a4', child: Text('A4')),
-                                DropdownMenuItem(value: 'letter', child: Text('US Letter')),
-                                DropdownMenuItem(value: 'fit', child: Text('Fit to Image')),
+                                DropdownMenuItem(
+                                    value: 'a4', child: Text('A4')),
+                                DropdownMenuItem(
+                                    value: 'letter', child: Text('US Letter')),
+                                DropdownMenuItem(
+                                    value: 'fit', child: Text('Fit to Image')),
                               ],
                               onChanged: (v) {
                                 if (v != null) setState(() => _pageSize = v);
@@ -2408,16 +2609,20 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                           children: [
                             const Text(
                               'Margin',
-                              style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
+                              style: TextStyle(
+                                  fontSize: 12, fontWeight: FontWeight.w600),
                             ),
                             const SizedBox(height: 6),
                             DropdownButtonFormField<double>(
                               value: _pageMargin,
                               isDense: true,
                               items: const [
-                                DropdownMenuItem(value: 0.0, child: Text('None (0 pt)')),
-                                DropdownMenuItem(value: 12.0, child: Text('Small (12 pt)')),
-                                DropdownMenuItem(value: 24.0, child: Text('Normal (24 pt)')),
+                                DropdownMenuItem(
+                                    value: 0.0, child: Text('None (0 pt)')),
+                                DropdownMenuItem(
+                                    value: 12.0, child: Text('Small (12 pt)')),
+                                DropdownMenuItem(
+                                    value: 24.0, child: Text('Normal (24 pt)')),
                               ],
                               onChanged: (v) {
                                 if (v != null) setState(() => _pageMargin = v);
@@ -2482,12 +2687,12 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-
                   if (_stampSubTab == 0) ...[
                     // Sub-tab A: Page Numbers
                     const Text(
                       'Numbering Format',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
@@ -2518,7 +2723,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     const SizedBox(height: 14),
                     const Text(
                       'Position on Page',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     DropdownButtonFormField<String>(
@@ -2563,19 +2769,27 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             children: [
                               const Text(
                                 'Page Margin',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<double>(
                                 value: _stampMargin,
                                 isDense: true,
                                 items: const [
-                                  DropdownMenuItem(value: 18.0, child: Text('18 pt (Tight)')),
-                                  DropdownMenuItem(value: 36.0, child: Text('36 pt (Standard)')),
-                                  DropdownMenuItem(value: 54.0, child: Text('54 pt (Wide)')),
+                                  DropdownMenuItem(
+                                      value: 18.0,
+                                      child: Text('18 pt (Tight)')),
+                                  DropdownMenuItem(
+                                      value: 36.0,
+                                      child: Text('36 pt (Standard)')),
+                                  DropdownMenuItem(
+                                      value: 54.0, child: Text('54 pt (Wide)')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _stampMargin = v);
+                                  if (v != null) {
+                                    setState(() => _stampMargin = v);
+                                  }
                                 },
                               ),
                             ],
@@ -2588,19 +2802,25 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             children: [
                               const Text(
                                 'Start Page Number',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<int>(
                                 value: _stampStartPage,
                                 isDense: true,
                                 items: const [
-                                  DropdownMenuItem(value: 1, child: Text('Start at 1')),
-                                  DropdownMenuItem(value: 2, child: Text('Start at 2')),
-                                  DropdownMenuItem(value: 5, child: Text('Start at 5')),
+                                  DropdownMenuItem(
+                                      value: 1, child: Text('Start at 1')),
+                                  DropdownMenuItem(
+                                      value: 2, child: Text('Start at 2')),
+                                  DropdownMenuItem(
+                                      value: 5, child: Text('Start at 5')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _stampStartPage = v);
+                                  if (v != null) {
+                                    setState(() => _stampStartPage = v);
+                                  }
                                 },
                               ),
                             ],
@@ -2612,7 +2832,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     // Sub-tab B: Watermark Studio
                     const Text(
                       'Watermark Text',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -2630,20 +2851,28 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             children: [
                               const Text(
                                 'Opacity',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<double>(
                                 value: _watermarkOpacity,
                                 isDense: true,
                                 items: const [
-                                  DropdownMenuItem(value: 0.15, child: Text('15% (Ghost)')),
-                                  DropdownMenuItem(value: 0.25, child: Text('25% (Subtle)')),
-                                  DropdownMenuItem(value: 0.40, child: Text('40% (Medium)')),
-                                  DropdownMenuItem(value: 0.60, child: Text('60% (Prominent)')),
+                                  DropdownMenuItem(
+                                      value: 0.15, child: Text('15% (Ghost)')),
+                                  DropdownMenuItem(
+                                      value: 0.25, child: Text('25% (Subtle)')),
+                                  DropdownMenuItem(
+                                      value: 0.40, child: Text('40% (Medium)')),
+                                  DropdownMenuItem(
+                                      value: 0.60,
+                                      child: Text('60% (Prominent)')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _watermarkOpacity = v);
+                                  if (v != null) {
+                                    setState(() => _watermarkOpacity = v);
+                                  }
                                 },
                               ),
                             ],
@@ -2656,18 +2885,25 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             children: [
                               const Text(
                                 'Orientation',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<bool>(
                                 value: _watermarkDiagonal,
                                 isDense: true,
                                 items: const [
-                                  DropdownMenuItem(value: true, child: Text('Diagonal (45°)')),
-                                  DropdownMenuItem(value: false, child: Text('Horizontal (0°)')),
+                                  DropdownMenuItem(
+                                      value: true,
+                                      child: Text('Diagonal (45°)')),
+                                  DropdownMenuItem(
+                                      value: false,
+                                      child: Text('Horizontal (0°)')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _watermarkDiagonal = v);
+                                  if (v != null) {
+                                    setState(() => _watermarkDiagonal = v);
+                                  }
                                 },
                               ),
                             ],
@@ -2684,20 +2920,30 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             children: [
                               const Text(
                                 'Font Size',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<double>(
                                 value: _watermarkFontSize,
                                 isDense: true,
                                 items: const [
-                                  DropdownMenuItem(value: 36.0, child: Text('36 pt (Compact)')),
-                                  DropdownMenuItem(value: 48.0, child: Text('48 pt (Standard)')),
-                                  DropdownMenuItem(value: 64.0, child: Text('64 pt (Large)')),
-                                  DropdownMenuItem(value: 80.0, child: Text('80 pt (Huge)')),
+                                  DropdownMenuItem(
+                                      value: 36.0,
+                                      child: Text('36 pt (Compact)')),
+                                  DropdownMenuItem(
+                                      value: 48.0,
+                                      child: Text('48 pt (Standard)')),
+                                  DropdownMenuItem(
+                                      value: 64.0,
+                                      child: Text('64 pt (Large)')),
+                                  DropdownMenuItem(
+                                      value: 80.0, child: Text('80 pt (Huge)')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _watermarkFontSize = v);
+                                  if (v != null) {
+                                    setState(() => _watermarkFontSize = v);
+                                  }
                                 },
                               ),
                             ],
@@ -2710,18 +2956,25 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                             children: [
                               const Text(
                                 'Color Style',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                                style: TextStyle(
+                                    fontWeight: FontWeight.w600, fontSize: 13),
                               ),
                               const SizedBox(height: 6),
                               DropdownButtonFormField<String>(
                                 value: _watermarkColor,
                                 isDense: true,
                                 items: const [
-                                  DropdownMenuItem(value: 'gray', child: Text('Neutral Slate')),
-                                  DropdownMenuItem(value: 'terracotta', child: Text('Terracotta Accent')),
+                                  DropdownMenuItem(
+                                      value: 'gray',
+                                      child: Text('Neutral Slate')),
+                                  DropdownMenuItem(
+                                      value: 'terracotta',
+                                      child: Text('Terracotta Accent')),
                                 ],
                                 onChanged: (v) {
-                                  if (v != null) setState(() => _watermarkColor = v);
+                                  if (v != null) {
+                                    setState(() => _watermarkColor = v);
+                                  }
                                 },
                               ),
                             ],
@@ -2730,7 +2983,6 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                       ],
                     ),
                   ],
-
                   const SizedBox(height: 18),
                   _buildPrimaryButton(
                     onPressed: _executeStamp,
@@ -2756,7 +3008,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       children: [
         _buildDropCard(
           icon: Icons.shield_outlined,
-          title: _securityFile == null ? 'Select PDF to secure or sanitize' : _securityFile!.name,
+          title: _securityFile == null
+              ? 'Select PDF to secure or sanitize'
+              : _securityFile!.name,
           subtitle: _securityFile == null
               ? '256-bit AES Password Encryption • Strip Hidden Metadata Fields'
               : '${_securityFile!.pageCount} pages • ${_formatBytes(_securityFile!.size)}',
@@ -2789,12 +3043,12 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
-
                   if (_securitySubTab == 0) ...[
                     // Sub-tab A: Protect PDF
                     const Text(
                       'Encryption Password',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -2807,7 +3061,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     const SizedBox(height: 12),
                     const Text(
                       'Confirm Password',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     TextField(
@@ -2820,13 +3075,16 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     const SizedBox(height: 14),
                     const Text(
                       'Document Permissions',
-                      style: TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                      style:
+                          TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
                     ),
                     const SizedBox(height: 6),
                     CheckboxListTile(
                       value: _allowPrinting,
-                      onChanged: (v) => setState(() => _allowPrinting = v ?? true),
-                      title: const Text('Allow Printing', style: TextStyle(fontSize: 13)),
+                      onChanged: (v) =>
+                          setState(() => _allowPrinting = v ?? true),
+                      title: const Text('Allow Printing',
+                          style: TextStyle(fontSize: 13)),
                       subtitle: const Text(
                         'Permit users to print hard copies',
                         style: TextStyle(fontSize: 11),
@@ -2836,8 +3094,10 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     ),
                     CheckboxListTile(
                       value: _allowCopying,
-                      onChanged: (v) => setState(() => _allowCopying = v ?? false),
-                      title: const Text('Allow Content Copying', style: TextStyle(fontSize: 13)),
+                      onChanged: (v) =>
+                          setState(() => _allowCopying = v ?? false),
+                      title: const Text('Allow Content Copying',
+                          style: TextStyle(fontSize: 13)),
                       subtitle: const Text(
                         'Permit copying text and graphics',
                         style: TextStyle(fontSize: 11),
@@ -2858,11 +3118,13 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                       children: [
                         const Text(
                           'Hidden Document Metadata',
-                          style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+                          style: TextStyle(
+                              fontWeight: FontWeight.w600, fontSize: 14),
                         ),
                         if (_metadataSanitized)
                           Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 8, vertical: 3),
                             decoration: BoxDecoration(
                               color: ClaudeColors.sageGreen.withOpacity(0.15),
                               borderRadius: BorderRadius.circular(999),
@@ -2882,15 +3144,19 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     Container(
                       decoration: BoxDecoration(
                         border: Border.all(
-                          color: isDark ? ClaudeColors.darkBorder : ClaudeColors.lightBorder,
+                          color: isDark
+                              ? ClaudeColors.darkBorder
+                              : ClaudeColors.lightBorder,
                         ),
                         borderRadius: BorderRadius.circular(10),
                       ),
                       child: Column(
                         children: _extractedMetadata.entries.map((entry) {
-                          final isClean = entry.value.isEmpty || entry.value == '<cleared>';
+                          final isClean =
+                              entry.value.isEmpty || entry.value == '<cleared>';
                           return Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 12, vertical: 9),
                             decoration: BoxDecoration(
                               border: Border(
                                 bottom: BorderSide(
@@ -2958,7 +3224,7 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
   Future<void> _pickOfficeFile() async {
     final f = await FilePicker.pickFile(
       type: FileType.custom,
-      allowedExtensions: ['docx', 'doc', 'xlsx', 'xls', 'pptx', 'ppt', 'csv', 'tsv', 'txt', 'md'],
+      allowedExtensions: ['docx', 'xlsx', 'pptx', 'csv', 'tsv', 'txt', 'md'],
     );
     if (f == null) return;
     final bytes = await f.readAsBytes();
@@ -2977,7 +3243,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         final docXml = archive.findFile('word/document.xml');
         if (docXml != null) {
           final content = String.fromCharCodes(docXml.content as List<int>);
-          final pMatches = RegExp(r'<w:p[ >](.*?)</w:p>', dotAll: true).allMatches(content);
+          final pMatches =
+              RegExp(r'<w:p[ >](.*?)</w:p>', dotAll: true).allMatches(content);
           for (final pm in pMatches) {
             final pBody = pm.group(1) ?? '';
             final tMatches = RegExp(r'<w:t[ >](.*?)</w:t>').allMatches(pBody);
@@ -3004,11 +3271,14 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
         }
         final sheetFile = archive.findFile('xl/worksheets/sheet1.xml');
         if (sheetFile != null) {
-          final sheetContent = String.fromCharCodes(sheetFile.content as List<int>);
-          final rowMatches = RegExp(r'<row[ >](.*?)</row>', dotAll: true).allMatches(sheetContent);
+          final sheetContent =
+              String.fromCharCodes(sheetFile.content as List<int>);
+          final rowMatches = RegExp(r'<row[ >](.*?)</row>', dotAll: true)
+              .allMatches(sheetContent);
           for (final rm in rowMatches) {
             final rowContent = rm.group(1) ?? '';
-            final cellMatches = RegExp(r'<c[ >](.*?)</c>', dotAll: true).allMatches(rowContent);
+            final cellMatches =
+                RegExp(r'<c[ >](.*?)</c>', dotAll: true).allMatches(rowContent);
             final rowData = <String>[];
             for (final cm in cellMatches) {
               final cBody = cm.group(0) ?? '';
@@ -3017,7 +3287,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
               final vVal = vMatch?.group(1) ?? '';
               if (isShared) {
                 final idx = int.tryParse(vVal) ?? -1;
-                rowData.add(idx >= 0 && idx < sharedStrings.length ? sharedStrings[idx] : vVal);
+                rowData.add(idx >= 0 && idx < sharedStrings.length
+                    ? sharedStrings[idx]
+                    : vVal);
               } else {
                 rowData.add(vVal);
               }
@@ -3035,7 +3307,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       final sep = nameLower.endsWith('.tsv') ? '\t' : ',';
       for (final line in text.split(RegExp(r'\r?\n'))) {
         if (line.trim().isEmpty) continue;
-        rows.add(line.split(sep).map((c) => c.replaceAll('"', '').trim()).toList());
+        rows.add(
+            line.split(sep).map((c) => c.replaceAll('"', '').trim()).toList());
       }
       info = '${rows.length} data rows detected';
     } else if (nameLower.endsWith('.pptx')) {
@@ -3043,13 +3316,20 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       try {
         final archive = zip.ZipDecoder().decodeBytes(bytes);
         final slideFiles = archive.files
-            .where((f) => f.name.startsWith('ppt/slides/slide') && f.name.endsWith('.xml'))
+            .where((f) =>
+                f.name.startsWith('ppt/slides/slide') &&
+                f.name.endsWith('.xml'))
             .toList();
         for (final sf in slideFiles) {
           final content = String.fromCharCodes(sf.content as List<int>);
           final tMatches = RegExp(r'<a:t>(.*?)</a:t>').allMatches(content);
-          final texts = tMatches.map((m) => m.group(1) ?? '').where((t) => t.trim().isNotEmpty).toList();
-          slideTitles.add(texts.isNotEmpty ? texts.first : 'Slide ${slideTitles.length + 1}');
+          final texts = tMatches
+              .map((m) => m.group(1) ?? '')
+              .where((t) => t.trim().isNotEmpty)
+              .toList();
+          slideTitles.add(texts.isNotEmpty
+              ? texts.first
+              : 'Slide ${slideTitles.length + 1}');
         }
         info = '${slideFiles.length} presentation slides';
       } catch (_) {
@@ -3065,7 +3345,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
     }
 
     setState(() {
-      _officeFile = SelectedDocFile(name: f.name, size: bytes.length, bytes: bytes);
+      _officeFile =
+          SelectedDocFile(name: f.name, size: bytes.length, bytes: bytes);
       _officeDocType = docType;
       _officeStructureInfo = info;
       _officeParagraphs = paragraphs;
@@ -3103,9 +3384,11 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(_officeFile!.name,
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 12)),
+                      style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold, fontSize: 12)),
                   pw.Text('Folio Studio Spreadsheet',
-                      style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey700)),
+                      style: const pw.TextStyle(
+                          fontSize: 10, color: PdfColors.grey700)),
                 ],
               ),
             ),
@@ -3113,7 +3396,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
               pw.TableHelper.fromTextArray(
                 data: tableData,
                 headerStyle: pw.TextStyle(
-                    fontWeight: pw.FontWeight.bold, color: PdfColors.white, fontSize: 9),
+                    fontWeight: pw.FontWeight.bold,
+                    color: PdfColors.white,
+                    fontSize: 9),
                 headerDecoration:
                     const pw.BoxDecoration(color: PdfColor.fromInt(0xFF217346)),
                 rowDecoration: const pw.BoxDecoration(color: PdfColors.white),
@@ -3122,14 +3407,16 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                 cellStyle: const pw.TextStyle(fontSize: 8.5),
                 cellPadding:
                     const pw.EdgeInsets.symmetric(horizontal: 6, vertical: 5),
-                border: pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
+                border:
+                    pw.TableBorder.all(color: PdfColors.grey300, width: 0.5),
               ),
             ],
           ),
         );
       } else if (_officeDocType == 'powerpoint') {
-        final titles =
-            _officeSlideTitles.isNotEmpty ? _officeSlideTitles : ['Presentation Slide 1'];
+        final titles = _officeSlideTitles.isNotEmpty
+            ? _officeSlideTitles
+            : ['Presentation Slide 1'];
         for (int i = 0; i < titles.length; i++) {
           final title = titles[i];
           pdf.addPage(
@@ -3148,8 +3435,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                   crossAxisAlignment: pw.CrossAxisAlignment.start,
                   children: [
                     pw.Container(
-                      padding:
-                          const pw.EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      padding: const pw.EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
                       decoration: pw.BoxDecoration(
                         color: const PdfColor.fromInt(0x33D97757),
                         borderRadius: pw.BorderRadius.circular(6),
@@ -3171,10 +3458,12 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     pw.SizedBox(height: 16),
                     pw.Text(
                         '• Content automatically compiled from presentation slide frames.',
-                        style: const pw.TextStyle(fontSize: 13, color: PdfColors.grey800)),
+                        style: const pw.TextStyle(
+                            fontSize: 13, color: PdfColors.grey800)),
                     pw.Spacer(),
                     pw.Text('${_officeFile!.name} • Folio Studio Presentation',
-                        style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey600)),
+                        style: const pw.TextStyle(
+                            fontSize: 9, color: PdfColors.grey600)),
                   ],
                 ),
               ),
@@ -3195,9 +3484,11 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                 mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
                 children: [
                   pw.Text(_officeFile!.name,
-                      style: pw.TextStyle(fontWeight: pw.FontWeight.bold, fontSize: 11)),
+                      style: pw.TextStyle(
+                          fontWeight: pw.FontWeight.bold, fontSize: 11)),
                   pw.Text('Folio Office Studio',
-                      style: const pw.TextStyle(fontSize: 10, color: PdfColors.grey600)),
+                      style: const pw.TextStyle(
+                          fontSize: 10, color: PdfColors.grey600)),
                 ],
               ),
             ),
@@ -3214,7 +3505,9 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                     padding: const pw.EdgeInsets.only(bottom: 10),
                     child: pw.Text(p,
                         style: const pw.TextStyle(
-                            fontSize: 11, lineSpacing: 3, color: PdfColor.fromInt(0xFF262624))),
+                            fontSize: 11,
+                            lineSpacing: 3,
+                            color: PdfColor.fromInt(0xFF262624))),
                   )),
             ],
           ),
@@ -3223,7 +3516,8 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
 
       final outBytes = await pdf.save();
       await _saveAndSharePdf(outBytes, 'converted-document.pdf');
-      _showSnack('Converted ${_officeFile!.name} to PDF (${_formatBytes(outBytes.length)})');
+      _showSnack(
+          'Converted ${_officeFile!.name} to PDF (${_formatBytes(outBytes.length)})');
     } catch (e) {
       _showSnack('Office conversion failed: $e');
     } finally {
@@ -3256,9 +3550,11 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
       children: [
         _buildDropCard(
           icon: Icons.table_chart_outlined,
-          title: _officeFile == null ? 'Select Word, PowerPoint or Excel file' : _officeFile!.name,
+          title: _officeFile == null
+              ? 'Select Word, PowerPoint or Excel file'
+              : _officeFile!.name,
           subtitle: _officeFile == null
-              ? 'Supports Word (.docx), PowerPoint (.pptx), Excel (.xlsx), CSV and TXT'
+              ? 'Supports .docx, .pptx, .xlsx, .csv, .tsv, .txt and .md'
               : '$_officeStructureInfo • ${_formatBytes(_officeFile!.size)}',
           onTap: _pickOfficeFile,
         ),
@@ -3273,10 +3569,14 @@ class _FolioHomeScreenState extends State<FolioHomeScreen> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: isDark ? ClaudeColors.darkElevated : ClaudeColors.lightElevated,
+                      color: isDark
+                          ? ClaudeColors.darkElevated
+                          : ClaudeColors.lightElevated,
                       borderRadius: BorderRadius.circular(10),
                       border: Border.all(
-                        color: isDark ? ClaudeColors.darkBorder : ClaudeColors.lightBorder,
+                        color: isDark
+                            ? ClaudeColors.darkBorder
+                            : ClaudeColors.lightBorder,
                       ),
                     ),
                     child: Row(

@@ -235,6 +235,12 @@ body {
   color: var(--text-primary);
   border-color: var(--border-subtle);
   box-shadow: var(--shadow-sm);
+  animation: navSelect 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes navSelect {
+  from { transform: translateY(2px); }
+  to { transform: translateY(0); }
 }
 
 .nav-icon {
@@ -574,6 +580,13 @@ body {
   overflow: hidden;
 }
 
+@media (hover: hover) and (pointer: fine) {
+  .workspace-card:hover {
+    border-color: var(--border-strong);
+    box-shadow: var(--shadow-lg);
+  }
+}
+
 .hidden {
   display: none !important;
 }
@@ -794,6 +807,15 @@ body {
   transform: translateY(0) scale(0.98);
 }
 
+.btn-primary:focus-visible,
+.btn-secondary:focus-visible,
+.btn-ghost:focus-visible,
+.mini-btn:focus-visible,
+.seg-btn:focus-visible {
+  outline: 2px solid var(--accent-primary);
+  outline-offset: 3px;
+}
+
 .btn-primary:disabled {
   opacity: 0.55;
   cursor: not-allowed;
@@ -886,6 +908,14 @@ body {
   color: var(--text-primary);
   border-color: var(--border-strong);
   transform: translateY(-1px);
+}
+
+.mini-btn:active:not(:disabled),
+.btn-secondary:active,
+.nav-item:active,
+.seg-btn:active,
+.subtab-btn:active {
+  transform: scale(0.97);
 }
 
 .mini-btn:disabled {
@@ -1824,6 +1854,17 @@ body {
   color: var(--text-secondary);
   white-space: nowrap !important;
   flex-shrink: 0;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
 .office-summary-card {

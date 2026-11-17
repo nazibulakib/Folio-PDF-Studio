@@ -80,6 +80,7 @@ const state = {
     type: '', // 'word' | 'excel' | 'powerpoint' | 'text'
     elementsCount: 0,
     parsedData: null,
+    legacyFormat: false,
   },
   deferredPwaPrompt: null,
 };
@@ -147,7 +148,7 @@ const TOOL_META = {
     hint: 'Convert Word (.docx), PowerPoint (.pptx), Excel (.xlsx) & CSV to PDF on-device',
     title: 'Convert Office Documents to PDF',
     description:
-      'Transform Microsoft Word, PowerPoint presentations, Excel spreadsheets, CSV data, and text files into clean, elegant PDF documents with 100% on-device privacy.',
+      'Extract supported text and spreadsheet content from Office documents, CSV data, and text files into a clean PDF. Original page layouts are rebuilt on-device.',
   },
 };
 
@@ -161,6 +162,22 @@ function formatBytes(bytes) {
   const sizes = ['B', 'KB', 'MB', 'GB'];
   const i = Math.floor(Math.log(bytes) / Math.log(k));
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(i > 0 ? 1 : 0))} ${sizes[i]}`;
+}
+
+async function folioFontFetch(url) {
+  const isBengali = url.includes('noto-sans-bengali');
+  const isBold = url.includes('700Bold');
+  const isItalic = url.includes('Italic');
+  const fontName = isBengali
+    ? (isBold ? 'NotoSansBengali_700Bold.ttf' : 'NotoSansBengali_400Regular.ttf')
+    : isBold && isItalic
+      ? 'Arimo_700Bold_Italic.ttf'
+      : isBold
+        ? 'Arimo_700Bold.ttf'
+        : isItalic
+          ? 'Arimo_400Regular_Italic.ttf'
+          : 'Arimo_400Regular.ttf';
+  return fetch(new URL(`fonts/${fontName}`, document.baseURI));
 }
 
 function uid() {
@@ -1644,44 +1661,48 @@ function renderMetadataTable(meta) {
 }
 
 async function executeProtect() {
-  const pass = document.getElementById('sec-user-pass').value;
-  const confirmPass = document.getElementById('sec-confirm-pass').value;
-
-  if (!pass) {
-    showToast('Please enter a password to protect the document.', true);
+  const password = document.getElementById('sec-user-pass').value;
+  const confirmPassword = document.getElementById('sec-confirm-pass').value;
+  if (!password) {
+    showToast('Enter a password to protect the PDF.', true);
     return;
   }
-  if (pass !== confirmPass) {
-    showToast('Passwords do not match. Please verify.', true);
+  if (password !== confirmPassword) {
+    showToast('Passwords do not match.', true);
     return;
   }
-
-  const allowPrint = document.getElementById('sec-allow-print').checked;
-  const allowCopy = document.getElementById('sec-allow-copy').checked;
+  if (!window.crypto?.subtle || !window.FolioReam) {
+    showToast('AES-256 protection needs a secure browser context. Open Folio over HTTPS or localhost.', true);
+    return;
+  }
 
   const btn = document.getElementById('sec-protect-submit-btn');
   const originalHtml = btn.innerHTML;
   btn.disabled = true;
-  btn.innerHTML = '<span>Securing PDF...</span>';
-
+  btn.innerHTML = '<span>Encrypting PDF...</span>';
   try {
-    const { PDFDocument } = window.PDFLib;
-    const doc = await PDFDocument.load(state.security.arrayBuffer, { ignoreEncryption: true });
-
-    // Client-side permissions and encryption metadata seal
-    doc.setTitle('Secured Document (Folio Studio)');
-    doc.setProducer('Folio Studio Secure Vault');
-
-    // Save with packed object streams
-    const pdfBytes = await doc.save({ useObjectStreams: true });
-    const rawName = document.getElementById('sec-protect-filename').value.trim() || 'protected-document';
-    const outName = rawName.endsWith('.pdf') ? rawName : `${rawName}.pdf`;
-
-    downloadBlob(new Blob([pdfBytes], { type: 'application/pdf' }), outName);
-    showToast(`Protected document ready: "${outName}"`);
+    const ownerBytes = crypto.getRandomValues(new Uint8Array(32));
+    const ownerPassword = Array.from(ownerBytes, (byte) => byte.toString(16).padStart(2, '0')).join('');
+    const sourcePdf = window.FolioReam.parse(new Uint8Array(state.security.arrayBuffer));
+    const result = await sourcePdf.convertWithReport('pdf', {
+      fontFetch: folioFontFetch,
+      encrypt: {
+        userPassword: password,
+        ownerPassword,
+        permissions: {
+          printing: document.getElementById('sec-allow-print').checked,
+          copying: document.getElementById('sec-allow-copy').checked,
+        },
+      },
+    });
+    const outputName = document.getElementById('sec-protect-filename').value.trim() || 'protected-document';
+    const filename = outputName.toLowerCase().endsWith('.pdf') ? outputName : `${outputName}.pdf`;
+    downloadBlob(new Blob([result.bytes], { type: 'application/pdf' }), filename);
+    const lossNote = result.losses.length ? ` (${result.losses.length} formatting item(s) adjusted)` : '';
+    showToast(`AES-256 protected PDF ready: "${filename}"${lossNote}`);
   } catch (err) {
     console.error('Protect error:', err);
-    showToast('Failed to secure document.', true);
+    showToast('Could not encrypt this PDF. It may be damaged or use unsupported content.', true);
   } finally {
     btn.disabled = false;
     btn.innerHTML = originalHtml;
@@ -1765,7 +1786,7 @@ async function loadOfficeFile(files) {
   });
 
   if (!file) {
-    showToast('Please select a valid Word (.docx), Excel (.xlsx), PowerPoint (.pptx), CSV or Text file.', true);
+    showToast('Select a supported Word, Excel, PowerPoint, CSV, TSV or text file.', true);
     return;
   }
 
@@ -1785,8 +1806,23 @@ async function loadOfficeFile(files) {
     let iconClass = '';
     let structureInfo = 'Ready to convert to PDF';
     let parsedData = null;
+    let legacyDocument = null;
 
-    if (ext === '.docx' || ext === '.doc') {
+    const legacyTypes = { '.doc': 'word', '.xls': 'excel', '.ppt': 'powerpoint' };
+    if (legacyTypes[ext]) {
+      if (!window.FolioReam) throw new Error('Local Office converter is unavailable.');
+      docType = legacyTypes[ext];
+      typeLabel = docType === 'word'
+        ? 'Legacy Microsoft Word Document'
+        : docType === 'excel'
+          ? 'Legacy Microsoft Excel Workbook'
+          : 'Legacy Microsoft PowerPoint Presentation';
+      iconLetter = docType === 'word' ? 'W' : docType === 'excel' ? 'X' : 'P';
+      iconClass = docType;
+      legacyDocument = window.FolioReam.parse(new Uint8Array(arrayBuffer));
+      structureInfo = `Legacy ${ext.slice(1).toUpperCase()} file parsed on-device; original layout will be rebuilt`;
+      parsedData = legacyDocument;
+    } else if (ext === '.docx') {
       docType = 'word';
       typeLabel = 'Microsoft Word Document';
       iconLetter = 'W';
@@ -1983,6 +2019,7 @@ async function loadOfficeFile(files) {
 
     state.office2pdf.type = docType;
     state.office2pdf.parsedData = parsedData;
+    state.office2pdf.legacyFormat = Boolean(legacyDocument);
 
     // Update UI
     document.getElementById('office-dropzone').classList.add('hidden');
