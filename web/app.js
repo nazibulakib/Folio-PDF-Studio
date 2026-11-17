@@ -1728,6 +1728,35 @@ async function executeSanitize() {
 /* =========================================================================
  * TOOL 9: OFFICE TO PDF CONVERTER (Word, Excel, PowerPoint, Text)
  * ========================================================================= */
+
+// Ensure all text passed to PDF-lib StandardFonts is 100% encodable and safe
+function makeTextFontSafe(str, font) {
+  if (!str) return '';
+  const sanitized = String(str)
+    .replace(/\t/g, '    ')
+    .replace(/[\r\n]+/g, ' ')
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+    .replace(/[\u2018\u2019]/g, "'")
+    .replace(/[\u201C\u201D]/g, '"')
+    .replace(/\u2014/g, '--')
+    .replace(/\u2013/g, '-')
+    .replace(/\u2022/g, '*')
+    .replace(/\u2026/g, '...')
+    .replace(/\u00A0/g, ' ');
+
+  let out = '';
+  for (let i = 0; i < sanitized.length; i++) {
+    const ch = sanitized[i];
+    try {
+      font.widthOfTextAtSize(ch, 10);
+      out += ch;
+    } catch (_) {
+      out += ' ';
+    }
+  }
+  return out;
+}
+
 async function loadOfficeFile(files) {
   const allowed = ['.docx', '.doc', '.pptx', '.ppt', '.xlsx', '.xls', '.csv', '.tsv', '.txt', '.md'];
   const file = files.find((f) => {
@@ -1762,37 +1791,69 @@ async function loadOfficeFile(files) {
       typeLabel = 'Microsoft Word Document';
       iconLetter = 'W';
       iconClass = '';
-      try {
-        if (window.JSZip && ext === '.docx') {
+
+      if (ext === '.docx' && window.JSZip) {
+        try {
           const zip = await window.JSZip.loadAsync(arrayBuffer);
           const docXmlFile = zip.file('word/document.xml');
           if (docXmlFile) {
             const xmlStr = await docXmlFile.async('string');
-            const parser = new DOMParser();
-            const xmlDoc = parser.parseFromString(xmlStr, 'application/xml');
-            const pNodes = Array.from(xmlDoc.querySelectorAll('w\\:p, p'));
-            const paragraphs = pNodes.map((p) => {
-              const texts = Array.from(p.querySelectorAll('w\\:t, t')).map((t) => t.textContent).join('');
-              const isHeading = p.querySelector('w\\:pStyle[w\\:val*="Heading"], pStyle[val*="Heading"]') !== null;
-              return { text: texts.trim(), isHeading };
-            }).filter((p) => p.text.length > 0);
+            // Fast regex parser immune to XML DOM namespace issues
+            const pMatches = xmlStr.match(/<w:p[\s>][\s\S]*?<\/w:p>/g) || [];
+            const paragraphs = [];
+            for (const pXml of pMatches) {
+              const isHeading = /<w:pStyle[^>]*val="[^"]*Heading/i.test(pXml);
+              const tMatches = pXml.match(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g) || [];
+              const text = tMatches.map((t) => t.replace(/<[^>]+>/g, '')).join('');
+              if (text.trim().length > 0) {
+                paragraphs.push({ text: text.trim(), isHeading });
+              }
+            }
 
-            const tblNodes = Array.from(xmlDoc.querySelectorAll('w\\:tbl, tbl'));
-            const tables = tblNodes.map((tbl) => {
-              const rows = Array.from(tbl.querySelectorAll('w\\:tr, tr')).map((tr) => {
-                return Array.from(tr.querySelectorAll('w\\:tc, tc')).map((tc) => {
-                  return Array.from(tc.querySelectorAll('w\\:t, t')).map((t) => t.textContent).join(' ').trim();
+            // Tables
+            const tblMatches = xmlStr.match(/<w:tbl[\s>][\s\S]*?<\/w:tbl>/g) || [];
+            const tables = [];
+            for (const tblXml of tblMatches) {
+              const trMatches = tblXml.match(/<w:tr[\s>][\s\S]*?<\/w:tr>/g) || [];
+              const rows = [];
+              for (const trXml of trMatches) {
+                const tcMatches = trXml.match(/<w:tc[\s>][\s\S]*?<\/w:tc>/g) || [];
+                const row = tcMatches.map((tcXml) => {
+                  const tMatches = tcXml.match(/<w:t[^>]*>([\s\S]*?)<\/w:t>/g) || [];
+                  return tMatches.map((t) => t.replace(/<[^>]+>/g, '')).join(' ').trim();
                 });
-              });
-              return rows;
-            });
+                if (row.some((c) => c.length > 0)) rows.push(row);
+              }
+              if (rows.length > 0) tables.push(rows);
+            }
 
             structureInfo = `${paragraphs.length} paragraphs, ${tables.length} tables extracted`;
             parsedData = { type: 'word', paragraphs, tables };
           }
+        } catch (e) {
+          console.warn('Word zip parse error:', e);
         }
-      } catch (e) {
-        structureInfo = 'Standard Word document';
+      }
+
+      // Robust fallback for legacy .doc binary or unzipped word files
+      if (!parsedData || !parsedData.paragraphs || parsedData.paragraphs.length === 0) {
+        const uint8 = new Uint8Array(arrayBuffer);
+        let extracted = '';
+        for (let i = 0; i < uint8.length - 1; i++) {
+          const code = uint8[i];
+          if ((code >= 32 && code <= 126) || code === 10 || code === 13) {
+            extracted += String.fromCharCode(code);
+          } else if (code === 0 && extracted.length > 0 && extracted[extracted.length - 1] !== ' ') {
+            extracted += ' ';
+          }
+        }
+        const lines = extracted
+          .split(/\r?\n/)
+          .map((l) => l.trim())
+          .filter((l) => l.length > 3);
+        const paragraphs = lines.map((l, idx) => ({ text: l, isHeading: idx === 0 }));
+        structureInfo = `${paragraphs.length} text sections extracted`;
+        parsedData = { type: 'word', paragraphs, tables: [] };
       }
     } else if (ext === '.xlsx' || ext === '.xls' || ext === '.csv' || ext === '.tsv') {
       docType = 'excel';
@@ -1814,36 +1875,53 @@ async function loadOfficeFile(files) {
           const sstFile = zip.file('xl/sharedStrings.xml');
           if (sstFile) {
             const sstXml = await sstFile.async('string');
-            const parser = new DOMParser();
-            const xml = parser.parseFromString(sstXml, 'application/xml');
-            sharedStrings = Array.from(xml.querySelectorAll('si')).map((si) => {
-              return Array.from(si.querySelectorAll('t')).map((t) => t.textContent).join('');
-            });
+            const tMatches = sstXml.match(/<t[^>]*>([\s\S]*?)<\/t>/g) || [];
+            sharedStrings = tMatches.map((t) => t.replace(/<[^>]+>/g, ''));
           }
 
-          const sheetFile = zip.file('xl/worksheets/sheet1.xml');
+          let sheetFile = zip.file('xl/worksheets/sheet1.xml');
+          if (!sheetFile) {
+            const sheetKey = Object.keys(zip.files).find((k) => k.match(/^xl\/worksheets\/sheet.*\.xml$/i));
+            if (sheetKey) sheetFile = zip.file(sheetKey);
+          }
+
           if (sheetFile) {
             const sheetXml = await sheetFile.async('string');
-            const parser = new DOMParser();
-            const xml = parser.parseFromString(sheetXml, 'application/xml');
-            const rowNodes = Array.from(xml.querySelectorAll('row'));
-            const rows = rowNodes.map((row) => {
-              const cells = Array.from(row.querySelectorAll('c'));
-              return cells.map((c) => {
-                const type = c.getAttribute('t');
-                const v = c.querySelector('v')?.textContent || '';
-                if (type === 's' && sharedStrings[parseInt(v, 10)]) {
-                  return sharedStrings[parseInt(v, 10)];
+            const rowMatches = sheetXml.match(/<row[\s>][\s\S]*?<\/row>/g) || [];
+            const rows = [];
+            for (const rXml of rowMatches) {
+              const cMatches = rXml.match(/<c[\s>][\s\S]*?<\/c>|<c[^\/>]*\/>/g) || [];
+              const row = cMatches.map((cXml) => {
+                const isString = /t="s"/i.test(cXml);
+                const vMatch = cXml.match(/<v>([\s\S]*?)<\/v>/);
+                const isMatch = cXml.match(/<is><t[^>]*>([\s\S]*?)<\/t><\/is>/);
+                if (isMatch) return isMatch[1].replace(/<[^>]+>/g, '').trim();
+                if (vMatch) {
+                  const val = vMatch[1].trim();
+                  if (isString && sharedStrings[parseInt(val, 10)] !== undefined) {
+                    return sharedStrings[parseInt(val, 10)];
+                  }
+                  return val;
                 }
-                return v;
+                return '';
               });
-            });
-            structureInfo = `${rows.length} rows in active sheet`;
+              if (row.some((c) => c.length > 0)) rows.push(row);
+            }
+            structureInfo = `${rows.length} rows, ${rows[0] ? rows[0].length : 0} columns detected`;
             parsedData = { type: 'excel', rows };
           }
-        } catch (_) {
-          structureInfo = 'Excel Workbook ready to convert';
+        } catch (e) {
+          console.warn('Excel parse error:', e);
         }
+      }
+
+      // Fallback for .xls or unparsed spreadsheets
+      if (!parsedData || !parsedData.rows || parsedData.rows.length === 0) {
+        const text = new TextDecoder().decode(arrayBuffer);
+        const lines = text.split(/\r?\n/).filter((l) => l.trim().length > 0);
+        const rows = lines.map((l) => [l.trim()]);
+        structureInfo = `${rows.length} entries extracted`;
+        parsedData = { type: 'excel', rows };
       }
     } else if (ext === '.pptx' || ext === '.ppt') {
       docType = 'powerpoint';
@@ -1854,29 +1932,43 @@ async function loadOfficeFile(files) {
       if (window.JSZip && ext === '.pptx') {
         try {
           const zip = await window.JSZip.loadAsync(arrayBuffer);
-          const slideFiles = Object.keys(zip.files).filter((k) => k.match(/^ppt\/slides\/slide\d+\.xml$/));
-          slideFiles.sort((a, b) => {
+          const slideKeys = Object.keys(zip.files).filter((k) => k.match(/^ppt\/slides\/slide\d+\.xml$/i));
+          slideKeys.sort((a, b) => {
             const numA = parseInt(a.match(/\d+/)[0], 10);
             const numB = parseInt(b.match(/\d+/)[0], 10);
             return numA - numB;
           });
 
           const slides = [];
-          for (const sFile of slideFiles) {
-            const xmlText = await zip.files[sFile].async('string');
-            const parser = new DOMParser();
-            const xml = parser.parseFromString(xmlText, 'application/xml');
-            const texts = Array.from(xml.querySelectorAll('a\\:t, t')).map((t) => t.textContent.trim()).filter((t) => t.length > 0);
-            slides.push({
-              title: texts[0] || `Slide ${slides.length + 1}`,
-              body: texts.slice(1),
-            });
+          for (const sKey of slideKeys) {
+            const sXml = await zip.file(sKey).async('string');
+            const pMatches = sXml.match(/<a:p[\s>][\s\S]*?<\/a:p>/g) || [];
+            const paragraphs = [];
+            for (const pXml of pMatches) {
+              const tMatches = pXml.match(/<a:t[^>]*>([\s\S]*?)<\/a:t>/g) || [];
+              const text = tMatches.map((t) => t.replace(/<[^>]+>/g, '')).join('').trim();
+              if (text.length > 0) paragraphs.push(text);
+            }
+            if (paragraphs.length > 0) {
+              slides.push({
+                title: paragraphs[0],
+                body: paragraphs.slice(1),
+              });
+            }
           }
-          structureInfo = `${slides.length} presentation slides extracted`;
+          structureInfo = `${slides.length} slides extracted`;
           parsedData = { type: 'powerpoint', slides };
-        } catch (_) {
-          structureInfo = 'PowerPoint presentation slides';
+        } catch (e) {
+          console.warn('PowerPoint zip parse error:', e);
         }
+      }
+
+      if (!parsedData || !parsedData.slides || parsedData.slides.length === 0) {
+        parsedData = {
+          type: 'powerpoint',
+          slides: [{ title: state.office2pdf.name, body: ['Presentation document ready for PDF export.'] }],
+        };
+        structureInfo = '1 presentation slide';
       }
     } else {
       docType = 'text';
@@ -1951,14 +2043,23 @@ async function executeOfficeToPdf() {
     const margin = 48.0;
     const contentW = pageW - margin * 2;
 
-    const wrapLines = (text, maxWidth, font, size) => {
-      const words = text.split(/\s+/);
+    const wrapLines = (rawText, maxWidth, font, size) => {
+      const safeText = makeTextFontSafe(rawText, font);
+      const words = safeText.split(/\s+/).filter(Boolean);
+      if (words.length === 0) return [''];
       const lines = [];
       let currentLine = '';
 
       for (const w of words) {
         const test = currentLine ? `${currentLine} ${w}` : w;
-        if (font.widthOfTextAtSize(test, size) <= maxWidth) {
+        let testWidth = 0;
+        try {
+          testWidth = font.widthOfTextAtSize(test, size);
+        } catch (_) {
+          testWidth = test.length * size * 0.6;
+        }
+
+        if (testWidth <= maxWidth) {
           currentLine = test;
         } else {
           if (currentLine) lines.push(currentLine);
@@ -1969,12 +2070,13 @@ async function executeOfficeToPdf() {
       return lines.length > 0 ? lines : [''];
     };
 
-    if (state.office2pdf.type === 'word' && state.office2pdf.parsedData?.paragraphs) {
+    if (state.office2pdf.type === 'word' && state.office2pdf.parsedData?.paragraphs?.length) {
       const { paragraphs, tables } = state.office2pdf.parsedData;
       let curPage = pdfDoc.addPage([pageW, pageH]);
       let curY = pageH - margin;
 
-      curPage.drawText(state.office2pdf.name, {
+      const safeTitle = makeTextFontSafe(state.office2pdf.name, fontBold);
+      curPage.drawText(safeTitle, {
         x: margin,
         y: curY,
         size: 16,
@@ -2006,7 +2108,8 @@ async function executeOfficeToPdf() {
             curPage = pdfDoc.addPage([pageW, pageH]);
             curY = pageH - margin;
           }
-          curPage.drawText(line, {
+          const cleanLine = makeTextFontSafe(line, font);
+          curPage.drawText(cleanLine, {
             x: margin,
             y: curY,
             size: fontSize,
@@ -2049,7 +2152,8 @@ async function executeOfficeToPdf() {
             }
 
             for (let cIdx = 0; cIdx < row.length; cIdx++) {
-              const cellText = row[cIdx] || '';
+              const font = isHeaderRow ? fontBold : fontRegular;
+              const cellText = makeTextFontSafe(row[cIdx] || '', font);
               const maxC = Math.max(6, Math.floor(colW / 7));
               const truncated = cellText.length > maxC ? cellText.slice(0, maxC - 2) + '..' : cellText;
 
@@ -2057,7 +2161,7 @@ async function executeOfficeToPdf() {
                 x: margin + cIdx * colW + 4,
                 y: curY + 2,
                 size: 9,
-                font: isHeaderRow ? fontBold : fontRegular,
+                font,
                 color: rgb(0.1, 0.1, 0.1),
               });
             }
@@ -2073,12 +2177,13 @@ async function executeOfficeToPdf() {
           curY -= 16;
         }
       }
-    } else if (state.office2pdf.type === 'excel' && state.office2pdf.parsedData?.rows) {
+    } else if (state.office2pdf.type === 'excel' && state.office2pdf.parsedData?.rows?.length) {
       const { rows } = state.office2pdf.parsedData;
       let curPage = pdfDoc.addPage([pageW, pageH]);
       let curY = pageH - margin;
 
-      curPage.drawText(state.office2pdf.name, {
+      const safeTitle = makeTextFontSafe(state.office2pdf.name, fontBold);
+      curPage.drawText(safeTitle, {
         x: margin,
         y: curY,
         size: 15,
@@ -2118,7 +2223,10 @@ async function executeOfficeToPdf() {
         }
 
         for (let cIdx = 0; cIdx < numCols; cIdx++) {
-          const val = String(row[cIdx] || '');
+          const rawVal = String(row[cIdx] || '');
+          const isNum = !isNaN(Number(rawVal.trim())) && rawVal.trim().length > 0;
+          const font = isHeader ? fontBold : isNum ? fontMono : fontRegular;
+          const val = makeTextFontSafe(rawVal, font);
           const maxChars = Math.max(6, Math.floor(colW / 7));
           const text = val.length > maxChars ? val.slice(0, maxChars - 2) + '..' : val;
 
@@ -2126,7 +2234,7 @@ async function executeOfficeToPdf() {
             x: margin + cIdx * colW + 4,
             y: curY + 2,
             size: 8.5,
-            font: isHeader ? fontBold : (isNaN(Number(val.trim())) ? fontRegular : fontMono),
+            font,
             color: isHeader ? rgb(1, 1, 1) : rgb(0.1, 0.1, 0.1),
           });
         }
@@ -2140,7 +2248,7 @@ async function executeOfficeToPdf() {
 
         curY -= rowH;
       }
-    } else if (state.office2pdf.type === 'powerpoint' && state.office2pdf.parsedData?.slides) {
+    } else if (state.office2pdf.type === 'powerpoint' && state.office2pdf.parsedData?.slides?.length) {
       const { slides } = state.office2pdf.parsedData;
       const slideW = 841.89;
       const slideH = 473.56;
@@ -2175,7 +2283,8 @@ async function executeOfficeToPdf() {
           color: rgb(0.85, 0.47, 0.34),
         });
 
-        page.drawText(slide.title, {
+        const safeSlideTitle = makeTextFontSafe(slide.title, fontBold);
+        page.drawText(safeSlideTitle, {
           x: 64,
           y: slideH - 105,
           size: 22,
@@ -2191,20 +2300,21 @@ async function executeOfficeToPdf() {
         });
 
         let bY = slideH - 155;
-        for (const item of slide.body.slice(0, 8)) {
+        for (const item of (slide.body || []).slice(0, 8)) {
           const itemLines = wrapLines(item, slideW - 160, fontRegular, 12);
           for (let li = 0; li < itemLines.length; li++) {
             if (bY > 60) {
               if (li === 0) {
-                page.drawText('•', {
-                  x: 68,
-                  y: bY,
-                  size: 14,
-                  font: fontBold,
+                // Vector circle bullet instead of font glyph
+                page.drawCircle({
+                  x: 72,
+                  y: bY + 4,
+                  size: 2.5,
                   color: rgb(0.85, 0.47, 0.34),
                 });
               }
-              page.drawText(itemLines[li], {
+              const cleanItem = makeTextFontSafe(itemLines[li], fontRegular);
+              page.drawText(cleanItem, {
                 x: 88,
                 y: bY,
                 size: 12,
@@ -2217,7 +2327,8 @@ async function executeOfficeToPdf() {
           bY -= 6;
         }
 
-        page.drawText(`${state.office2pdf.name} • Folio Presentation Studio`, {
+        const safeFooter = makeTextFontSafe(`${state.office2pdf.name} • Folio Presentation Studio`, fontRegular);
+        page.drawText(safeFooter, {
           x: 64,
           y: 48,
           size: 9,
@@ -2226,12 +2337,19 @@ async function executeOfficeToPdf() {
         });
       }
     } else {
-      const rawText = new TextDecoder().decode(state.office2pdf.arrayBuffer);
+      // Plain text or fallback
+      let rawText = '';
+      try {
+        rawText = new TextDecoder('utf-8', { fatal: false }).decode(state.office2pdf.arrayBuffer);
+      } catch (_) {
+        rawText = String(state.office2pdf.name);
+      }
       const lines = rawText.split(/\r?\n/);
       let curPage = pdfDoc.addPage([pageW, pageH]);
       let curY = pageH - margin;
 
-      curPage.drawText(state.office2pdf.name, {
+      const safeTitle = makeTextFontSafe(state.office2pdf.name, fontBold);
+      curPage.drawText(safeTitle, {
         x: margin,
         y: curY,
         size: 14,
@@ -2247,7 +2365,8 @@ async function executeOfficeToPdf() {
             curPage = pdfDoc.addPage([pageW, pageH]);
             curY = pageH - margin;
           }
-          curPage.drawText(wl, {
+          const cleanLine = makeTextFontSafe(wl, fontRegular);
+          curPage.drawText(cleanLine, {
             x: margin,
             y: curY,
             size: 10,
