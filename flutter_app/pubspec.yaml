@@ -1,0 +1,27 @@
+name: folio_pdf_studio
+description: Folio — Modern PDF & Image Studio for Android & Web with Claude AI aesthetic.
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.2.0 <4.0.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  file_picker: ^8.1.2
+  pdf: ^3.11.1
+  printing: ^5.13.2
+  image: ^4.2.0
+  path_provider: ^2.1.4
+  share_plus: ^10.0.2
+  google_fonts: ^6.2.1
+  syncfusion_flutter_pdf: ^27.1.58
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
