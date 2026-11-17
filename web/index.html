@@ -923,12 +923,11 @@
       </section>
 
       <!-- 9. OFFICE TO PDF VIEW -->
-      <section class="tool-panel hidden" id="panel-office2pdf" role="tabpanel" aria-labelledby="tab-office2pdf">
-        <input type="file" id="office-input" class="hidden-input" accept=".docx,.doc,.pptx,.ppt,.xlsx,.xls,.csv,.tsv,.txt,.md" />
-        
+      <section class="tool-panel" id="panel-office2pdf" role="tabpanel" aria-labelledby="tab-office2pdf">
         <div class="dropzone" id="office-dropzone" tabindex="0" role="button" aria-label="Drop Word, Excel, or PowerPoint document">
+          <input type="file" id="office-input" accept=".docx,.doc,.pptx,.ppt,.xlsx,.xls,.csv,.tsv,.txt,.md" hidden />
           <div class="dropzone-icon">
-            <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
               <polyline points="14 2 14 8 20 8"/>
               <line x1="16" y1="13" x2="8" y2="13"/>
@@ -969,7 +968,7 @@
           </div>
 
           <!-- Conversion Layout Options -->
-          <div class="settings-grid" style="grid-template-columns: repeat(3, 1fr); margin-bottom: 22px;">
+          <div class="tool-options-grid">
             <div class="setting-item">
               <label for="office-orientation">Page Orientation</label>
               <select id="office-orientation" class="select-control">
